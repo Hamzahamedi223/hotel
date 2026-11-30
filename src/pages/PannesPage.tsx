@@ -107,6 +107,22 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
     }
   }
 
+  /** Admin, cancelled tickets only: gone for good, with its photos (the audit log keeps a trace). */
+  async function deletePanne() {
+    if (!detail) return;
+    const { id, ticket_number } = detail.panne;
+    if (!confirm(`Supprimer définitivement le ticket ${ticket_number} ?\n\nLe ticket, ses messages et ses photos seront effacés. Cette action est irréversible.`)) return;
+    try {
+      await window.api.pannes.delete(user.id, id);
+      show(`Ticket ${ticket_number} supprimé.`, 'success');
+      setSelectedId(null);
+      setDetail(null);
+      load();
+    } catch (e: any) {
+      show(e.message ?? 'Erreur', 'error');
+    }
+  }
+
   async function print() {
     if (!detail) return;
     const settings = useLookups.getState().settings;
@@ -224,6 +240,9 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
               </div>
               <div className="flex gap-2 shrink-0">
                 <button onClick={print} className="btn-secondary btn-sm"><IconPrinter size={14} /> Imprimer</button>
+                {user.role === 'admin' && p.status === 'cancelled' && (
+                  <button onClick={deletePanne} className="btn-danger-soft btn-sm"><IconTrash size={14} /> Supprimer définitivement</button>
+                )}
               </div>
             </div>
 

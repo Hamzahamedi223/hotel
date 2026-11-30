@@ -61,6 +61,8 @@ interface HotelApi {
     addPart(actorId: number, input: any): Promise<any>;
     removePart(actorId: number, partRowId: number): Promise<any>;
     addPhoto(actorId: number, input: any): Promise<any>;
+    /** Admin only, cancelled tickets only. */
+    delete(actorId: number, id: number): Promise<void>;
   };
   archives: {
     list(): Promise<{ afterDays: number; pending: number; archives: any[] }>;

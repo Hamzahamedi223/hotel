@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { all, get, run, transaction } from './db.js';
 import { exportAll, restoreAll } from './backup.js';
-import { storePhoto, archiveDownloadUrl } from './photos.js';
+import { storePhoto, archiveDownloadUrl, deletePhotoFiles } from './photos.js';
 import { runArchive, eligibleCount, ARCHIVE_AFTER_DAYS } from './archive.js';
 import { notifyNewPanne, notifyAssigned, notifyNewPhoto, gatewayStatus } from './whatsapp.js';
 import { hasPermission, PERMISSIONS, OPEN_PANNE_STATUSES, USER_ROLES, TRADE_LABELS, canSetStatus, canViewPanne, normalizePhone } from '../shared/types.js';
@@ -452,6 +452,28 @@ export function registerHandlers() {
     const result = await addPannePhoto({ ...input, file_path, user_id: actorId });
     await notifyNewPhoto(result.panne, file_path, actorId);
     return result;
+  });
+
+  /**
+   * Admin: delete a cancelled ticket now (a test or a mistake), without waiting for
+   * the weekly archive. No PDF is kept; the audit log records what was deleted.
+   */
+  ipcMain.handle('pannes:delete', async (_e, actorId: number, id: number) => {
+    await requireAdmin(actorId);
+    const photos = await transaction(async () => {
+      const p = await get<{ ticket_number: string; title: string; status: string }>('SELECT ticket_number, title, status FROM pannes WHERE id = ? FOR UPDATE', [id]);
+      if (!p) throw new Error('Ticket introuvable.');
+      if (p.status !== 'cancelled') throw new Error('Seul un ticket annulé peut être supprimé. Annulez-le d’abord.');
+      const files = (await all<{ file_path: string }>('SELECT file_path FROM panne_photos WHERE panne_id = ?', [id])).map((r) => r.file_path);
+      await run('UPDATE inventory_movements SET panne_id = NULL WHERE panne_id = ?', [id]); // stock history stays
+      for (const t of ['panne_comments', 'panne_photos', 'panne_interventions', 'panne_parts']) {
+        await run(`DELETE FROM ${t} WHERE panne_id = ?`, [id]);
+      }
+      await run('DELETE FROM pannes WHERE id = ?', [id]);
+      await audit(actorId, 'panne.delete', 'panne', id, { number: p.ticket_number, title: p.title });
+      return files;
+    });
+    await deletePhotoFiles(photos); // best effort: an orphan file is harmless
   });
 
   /* ---------- ARCHIVES ---------- */
