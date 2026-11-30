@@ -30,13 +30,35 @@ export function saveSession(s: Session | null) {
   }
 }
 
+/** Guest kiosk (front-desk tablet): its own token, which only works for kiosk:info / kiosk:report. */
+const KIOSK_KEY = 'cph.kiosk';
+const KIOSK_ONLY = new Set(['kiosk:info', 'kiosk:report']);
+
+export function loadKioskToken(): string | null {
+  try {
+    return localStorage.getItem(KIOSK_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveKioskToken(token: string | null) {
+  try {
+    if (token) localStorage.setItem(KIOSK_KEY, token);
+    else localStorage.removeItem(KIOSK_KEY);
+  } catch {
+    /* private mode */
+  }
+}
+
 let onUnauthorized: () => void = () => {};
 export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn;
 }
 
 async function rpc(method: string, args: unknown[]): Promise<any> {
-  const token = loadSession()?.token;
+  const kiosk = KIOSK_ONLY.has(method);
+  const token = kiosk ? loadKioskToken() : loadSession()?.token;
   let res: Response;
   try {
     res = await fetch('/api/rpc', {
@@ -48,8 +70,8 @@ async function rpc(method: string, args: unknown[]): Promise<any> {
     throw new Error('Pas de connexion Internet.');
   }
   const data = await res.json().catch(() => ({ error: `Erreur serveur (${res.status}).` }));
-  if (res.status === 401 && method !== 'auth:login') onUnauthorized();
-  if (!res.ok) throw new Error(data.error ?? `Erreur serveur (${res.status}).`);
+  if (res.status === 401 && method !== 'auth:login' && !kiosk) onUnauthorized();
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `Erreur serveur (${res.status}).`), { status: res.status });
   return data.result;
 }
 

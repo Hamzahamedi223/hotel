@@ -11,6 +11,7 @@ import {
   IconUsers,
   IconSettings,
   IconX,
+  IconTablet,
 } from './icons';
 import { hasPermission } from '../../shared/types';
 import { useSimpleMode } from '../lib/mode';
@@ -78,11 +79,14 @@ export default function Drawer({
   current,
   onSelect,
   onClose,
+  onKiosk,
 }: {
   role: UserRole;
   current: View;
   onSelect: (v: View) => void;
   onClose: () => void;
+  /** Turn this device into the guest kiosk (front-desk tablet). */
+  onKiosk: () => void;
 }) {
   const simple = useSimpleMode();
   return (
@@ -117,6 +121,15 @@ export default function Drawer({
               </div>
             );
           })}
+          {hasPermission(role, 'kiosk.setup') && (
+            <div className="mb-4">
+              <div className="px-2 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-faint">Clients</div>
+              <button onClick={onKiosk} className="nav-item w-full">
+                <IconTablet size={18} />
+                Borne client (tablette)
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

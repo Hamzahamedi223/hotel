@@ -111,6 +111,21 @@ interface HotelApi {
   backup: { create(actorId: number): Promise<{ path: string }>; restore(actorId: number): Promise<boolean> };
   /** Opens the gallery, or the camera when `camera` is set; resolves to a resized image as a data URL. */
   photos: { pick(actorId: number, camera?: boolean): Promise<string | null> };
+  /** Guest kiosk (front-desk tablet). start/revokeAll use the staff session; info/report the kiosk token. */
+  kiosk: {
+    start(): Promise<{ token: string }>;
+    revokeAll(): Promise<void>;
+    info(): Promise<{ hotel_name: string; rooms: { id: number; room_number: string }[]; areas: { id: number; name: string }[] }>;
+    report(input: {
+      problem: import('../shared/types').GuestProblem;
+      room_id?: number | null;
+      area_id?: number | null;
+      details?: string;
+      guest_name?: string;
+      photo?: string | null;
+      lang?: string;
+    }): Promise<{ ticket_number: string; duplicate: boolean }>;
+  };
   print: { document(html: string): Promise<void> };
 }
 

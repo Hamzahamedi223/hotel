@@ -59,6 +59,27 @@ export default function SettingsPage() {
           ))}
         </Panel>
 
+        <Panel title="Borne client (tablette)">
+          <p className="text-sm text-ink-soft mb-3">
+            Pour activer une tablette à la réception : connectez-vous dessus, ouvrez le Menu → « Borne client ». Les clients y signalent
+            un problème sans compte ; le nom de l’hôtel ci-dessus s’affiche en haut de l’écran.
+          </p>
+          <button
+            onClick={async () => {
+              if (!confirm('Désactiver toutes les bornes client ? Chaque tablette devra être réactivée par la réception.')) return;
+              try {
+                await window.api.kiosk.revokeAll();
+                show('Toutes les bornes sont désactivées.', 'success');
+              } catch (e: any) {
+                show(e.message, 'error');
+              }
+            }}
+            className="btn-danger-soft btn-sm"
+          >
+            Désactiver toutes les bornes
+          </button>
+        </Panel>
+
         <Panel title="Affichage">
           <p className="text-sm text-ink-soft mb-3">
             <b>Mode simple</b> : signaler un problème, l'équipe répond. <b>Mode complet</b> : ajoute équipements, maintenance préventive, stock,

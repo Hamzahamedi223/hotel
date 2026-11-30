@@ -1,10 +1,15 @@
 import { ensureReady, get } from './db.js';
 import { initDatabase } from './seed.js';
 import { handlers, registerHandlers } from './handlers.js';
-import { issueToken, verifyToken } from './auth.js';
+import { issueToken, verifyToken, verifyKioskToken } from './auth.js';
+import { registerKioskHandlers, kioskOwnerAllowed, kioskVersion } from './kiosk.js';
 import { gatewayHandlers, isGatewaySecret } from './whatsapp.js';
 
 registerHandlers();
+registerKioskHandlers();
+
+/** Called with a kiosk token (the guest tablet), never a staff session. */
+const KIOSK_ONLY = new Set(['kiosk:info', 'kiosk:report']);
 
 /** Channels whose first client argument is the acting user's id — replaced with the token's user. */
 const ACTOR_FIRST = new Set([
@@ -41,6 +46,15 @@ export async function dispatch(method: string, args: unknown, token: string | nu
   }
   const handler = handlers[method];
   if (!handler || !Array.isArray(args)) throw new RpcError('Requête invalide.', 400);
+
+  if (KIOSK_ONLY.has(method)) {
+    const kiosk = verifyKioskToken(token);
+    if (!kiosk) throw new RpcError('Borne non activée.', 401);
+    if (!(await kioskOwnerAllowed(kiosk.userId)) || kiosk.version !== (await kioskVersion())) {
+      throw new RpcError('Borne désactivée. La réception doit la réactiver.', 401);
+    }
+    return handler({ actorId: kiosk.userId }, ...args);
+  }
 
   if (method === 'auth:login') {
     const user = await handler({ actorId: null }, ...args);

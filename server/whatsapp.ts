@@ -181,7 +181,7 @@ function panneMessage(p: any, intro?: string) {
     intro,
     `${urgent}${KIND_EMOJI[p.problem_kind] ?? '🔧'} *${what} — ${placeLabel(p)}*`,
     String(p.description ?? p.title).slice(0, 500),
-    [p.reported_by_name, p.ticket_number].filter(Boolean).join(' · '),
+    [p.reported_by_role === 'guest' ? '🛎️ Client' : p.reported_by_name, p.ticket_number].filter(Boolean).join(' · '),
     appUrl,
   ].filter(Boolean).join('\n');
 }

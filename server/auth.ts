@@ -38,3 +38,32 @@ export function verifyToken(token: string | undefined | null): number | null {
     return null;
   }
 }
+
+/**
+ * Guest kiosk tokens (a tablet at the front desk). They carry `kid` instead of
+ * `uid`, so verifyToken rejects them: a kiosk can only call the kiosk:* methods,
+ * never the staff app. `kid` is the staff member who set the tablet up; the
+ * kiosk stops working if that account is deactivated, and `v` must match the
+ * `kiosk_version` setting (an admin bumps it to switch every tablet off).
+ */
+const KIOSK_TTL_SECONDS = 60 * 60 * 24 * 365;
+
+export function issueKioskToken(userId: number, version: string): string {
+  const body = b64(JSON.stringify({ kid: userId, v: version, exp: Math.floor(Date.now() / 1000) + KIOSK_TTL_SECONDS }));
+  return `${body}.${sign(body)}`;
+}
+
+export function verifyKioskToken(token: string | undefined | null): { userId: number; version: string } | null {
+  if (!token) return null;
+  const [body, mac] = token.split('.');
+  if (!body || !mac) return null;
+  const expected = sign(body);
+  if (mac.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(expected))) return null;
+  try {
+    const { kid, v, exp } = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (typeof kid !== 'number' || typeof exp !== 'number' || exp < Date.now() / 1000) return null;
+    return { userId: kid, version: String(v ?? '') };
+  } catch {
+    return null;
+  }
+}

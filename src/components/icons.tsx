@@ -124,3 +124,27 @@ export const IconMoreHorizontal = (p: IconProps) => (<svg {...base(p)}><circle c
 export const IconRefresh = (p: IconProps) => (<svg {...base(p)}><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8" /><path d="M20 4v4h-4" /><path d="M20 12a8 8 0 0 1-13.7 5.6L4 16" /><path d="M4 20v-4h4" /></svg>);
 export const IconCalendar = (p: IconProps) => (<svg {...base(p)}><rect x="3.5" y="5" width="17" height="16" rx="2" /><path d="M3.5 9.5h17M8 3v4M16 3v4" /></svg>);
 export const IconClipboardList = (p: IconProps) => (<svg {...base(p)}><rect x="6" y="4.5" width="12" height="16" rx="1.6" /><rect x="9" y="3" width="6" height="3" rx="1" /><path d="M9 11.2h.01M9 14.7h.01M9 18.2h.01" /><path d="M11.5 11.2h4.5M11.5 14.7h4.5M11.5 18.2h3" /></svg>);
+export const IconSnowflake = (p: IconProps) => (
+  <svg {...base(p)}><path d="M12 2v20M4.9 6l14.2 12M19.1 6L4.9 18" /><path d="M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5M3 9.2l3.4.9-.9 3.4M21 14.8l-3.4-.9.9-3.4M3.9 15.6l3.3-1.2 1.2 3.3M20.1 8.4l-3.3 1.2-1.2-3.3" /></svg>
+);
+export const IconTv = (p: IconProps) => (
+  <svg {...base(p)}><rect x="2.5" y="5" width="19" height="13" rx="2" /><path d="M8 21h8M12 18v3" /></svg>
+);
+export const IconWifi = (p: IconProps) => (
+  <svg {...base(p)}><path d="M2 8.8a15 15 0 0 1 20 0M5 12.3a10.5 10.5 0 0 1 14 0M8.5 15.8a5.5 5.5 0 0 1 7 0" /><circle cx="12" cy="19" r="1" fill="currentColor" /></svg>
+);
+export const IconKey = (p: IconProps) => (
+  <svg {...base(p)}><circle cx="7.5" cy="15.5" r="4.5" /><path d="M10.7 12.3L21 2M16 7l3 3M18.5 4.5l2 2" /></svg>
+);
+export const IconSparkles = (p: IconProps) => (
+  <svg {...base(p)}><path d="M10 3l1.8 4.7L16.5 9.5l-4.7 1.8L10 16l-1.8-4.7L3.5 9.5l4.7-1.8z" /><path d="M18 14l.9 2.1 2.1.9-2.1.9L18 20l-.9-2.1-2.1-.9 2.1-.9z" /></svg>
+);
+export const IconHelpCircle = (p: IconProps) => (
+  <svg {...base(p)}><circle cx="12" cy="12" r="9" /><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .8c0 1.8-2.5 2.2-2.5 4" /><circle cx="12" cy="17.2" r=".6" fill="currentColor" /></svg>
+);
+export const IconBackspace = (p: IconProps) => (
+  <svg {...base(p)}><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z" /><path d="M17 9.5l-5 5M12 9.5l5 5" /></svg>
+);
+export const IconTablet = (p: IconProps) => (
+  <svg {...base(p)}><rect x="4.5" y="2.5" width="15" height="19" rx="2" /><path d="M11 18.5h2" /></svg>
+);

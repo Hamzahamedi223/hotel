@@ -14,6 +14,9 @@ import UsersPage from './pages/UsersPage';
 import AuditLogPage from './pages/AuditLogPage';
 import ArchivesPage from './pages/ArchivesPage';
 import SettingsPage from './pages/SettingsPage';
+import KioskPage from './pages/KioskPage';
+import Modal from './components/Modal';
+import { loadKioskToken, saveKioskToken } from './lib/api';
 import Drawer, { ADVANCED_VIEWS, type View } from './components/Drawer';
 import { useSimpleMode } from './lib/mode';
 import { IconClipboardList, IconMenu, IconSun, IconMoon, IconLogOut, IconArrowLeft, IconLayoutDashboard, IconWrench } from './components/icons';
@@ -49,6 +52,9 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(() => getPreferredTheme());
+  const [kiosk, setKiosk] = useState(() => loadKioskToken() != null);
+  const [kioskConfirm, setKioskConfirm] = useState(false);
+  const [kioskError, setKioskError] = useState<string | null>(null);
 
   const tick = useLiveTick();
   const simple = useSimpleMode();
@@ -79,7 +85,33 @@ export default function App() {
     applyTheme(next);
   }
 
+  if (kiosk) {
+    return (
+      <KioskPage
+        onExit={() => {
+          saveKioskToken(null);
+          setKiosk(false);
+          setView('pannes');
+        }}
+      />
+    );
+  }
   if (!user) return <LoginPage />;
+
+  /** The staff session is dropped: whoever uses the tablet next only gets the guest screen. */
+  async function startKiosk() {
+    setKioskError(null);
+    try {
+      const { token } = await window.api.kiosk.start();
+      saveKioskToken(token);
+      setKioskConfirm(false);
+      setDrawerOpen(false);
+      logout();
+      setKiosk(true);
+    } catch (e: any) {
+      setKioskError(e.message);
+    }
+  }
 
   function go(v: View) {
     setView(v);
@@ -149,7 +181,37 @@ export default function App() {
           </div>
         </main>
 
-        {drawerOpen && <Drawer role={user.role} current={view} onSelect={go} onClose={() => setDrawerOpen(false)} />}
+        {drawerOpen && (
+          <Drawer
+            role={user.role}
+            current={view}
+            onSelect={go}
+            onClose={() => setDrawerOpen(false)}
+            onKiosk={() => {
+              setDrawerOpen(false);
+              setKioskConfirm(true);
+            }}
+          />
+        )}
+        {kioskConfirm && (
+          <Modal
+            title="Passer en borne client ?"
+            subtitle="Pour la tablette posée à la réception"
+            onClose={() => setKioskConfirm(false)}
+            footer={
+              <div className="flex justify-end gap-2">
+                <button onClick={() => setKioskConfirm(false)} className="btn-ghost btn-md">Annuler</button>
+                <button onClick={startKiosk} className="btn-primary btn-md">Activer la borne</button>
+              </div>
+            }
+          >
+            <div className="space-y-2 text-sm text-ink-soft">
+              <p>Cet appareil affichera uniquement l’écran client : les clients choisissent le problème, leur chambre, et envoient. Le ticket arrive dans le livre de panne et l’équipe est prévenue sur WhatsApp.</p>
+              <p>Votre session sera fermée sur cet appareil. Pour revenir à l’application, touchez « Personnel » en bas de l’écran et connectez-vous.</p>
+              {kioskError && <p className="text-red-600 dark:text-red-400">{kioskError}</p>}
+            </div>
+          </Modal>
+        )}
       </div>
     </div>
   );

@@ -316,6 +316,8 @@ export const PERMISSIONS: Record<string, UserRole[]> = {
   'archive.run': ['admin'],
   'user.manage': ['admin'],
   'settings.manage': ['admin'],
+  /** Turn a tablet into the guest kiosk (Borne client) at the front desk. */
+  'kiosk.setup': ['admin', 'manager', 'reception'],
 };
 
 export function hasPermission(role: UserRole, permission: keyof typeof PERMISSIONS): boolean {
@@ -455,3 +457,20 @@ export function canViewPanne(role: UserRole, userId: number, panne: { department
   const dept = ROLE_DEPARTMENT[role];
   return (dept != null && panne.department === dept) || panne.assigned_to === userId;
 }
+
+/* ---------- Guest kiosk (Borne client) ------------------------------------- */
+
+/** The big picture buttons a guest taps on the front-desk tablet, and the ticket each one opens. */
+export type GuestProblem = 'ac' | 'water' | 'clog' | 'electricity' | 'tv' | 'wifi' | 'door' | 'cleaning' | 'other';
+
+export const GUEST_PROBLEMS: Record<GuestProblem, { label: string; category: PanneCategory; kind: string | null }> = {
+  ac: { label: 'Climatisation / chauffage', category: 'ac', kind: null },
+  water: { label: 'Eau chaude / fuite', category: 'plumbing', kind: 'water' },
+  clog: { label: 'WC / lavabo bouché', category: 'plumbing', kind: 'clog' },
+  electricity: { label: 'Lumière / électricité', category: 'electrical', kind: 'electricity' },
+  tv: { label: 'Télévision', category: 'tv_system', kind: null },
+  wifi: { label: 'Wi-Fi / Internet', category: 'network', kind: null },
+  door: { label: 'Porte / serrure / carte', category: 'room_equipment', kind: null },
+  cleaning: { label: 'Ménage / linge', category: 'housekeeping', kind: null },
+  other: { label: 'Autre problème', category: 'other', kind: null },
+};
