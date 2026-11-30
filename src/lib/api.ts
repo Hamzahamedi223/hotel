@@ -32,7 +32,12 @@ export function saveSession(s: Session | null) {
 
 /** Guest kiosk (front-desk tablet): its own token, which only works for kiosk:info / kiosk:report. */
 const KIOSK_KEY = 'cph.kiosk';
-const KIOSK_ONLY = new Set(['kiosk:info', 'kiosk:report']);
+const KIOSK_ONLY = new Set(['kiosk:info', 'kiosk:report', 'kiosk:uploadLink', 'kiosk:uploads', 'kiosk:removeUpload']);
+
+/** A guest's phone opened the kiosk's QR code: /?photo=<upload token>. */
+export function photoLinkToken(): string | null {
+  return new URLSearchParams(location.search).get('photo');
+}
 
 export function loadKioskToken(): string | null {
   try {
@@ -57,8 +62,8 @@ export function setUnauthorizedHandler(fn: () => void) {
 }
 
 async function rpc(method: string, args: unknown[]): Promise<any> {
-  const kiosk = KIOSK_ONLY.has(method);
-  const token = kiosk ? loadKioskToken() : loadSession()?.token;
+  const kiosk = KIOSK_ONLY.has(method) || method === 'guest:upload';
+  const token = method === 'guest:upload' ? photoLinkToken() : kiosk ? loadKioskToken() : loadSession()?.token;
   let res: Response;
   try {
     res = await fetch('/api/rpc', {

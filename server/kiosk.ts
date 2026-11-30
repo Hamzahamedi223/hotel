@@ -1,8 +1,9 @@
+import crypto from 'node:crypto';
 import { all, get, run } from './db.js';
 import { handlers } from './handlers.js';
-import { issueKioskToken } from './auth.js';
-import { storePhoto } from './photos.js';
-import { notifyNewPanne } from './whatsapp.js';
+import { issueKioskToken, issueUploadToken } from './auth.js';
+import { storePhoto, deletePhotoFiles } from './photos.js';
+import { notifyNewPanne, notifyNewPhoto } from './whatsapp.js';
 import { audit, createPanne, addPannePhoto, settingsMap } from './services.js';
 import { GUEST_PROBLEMS, hasPermission, OPEN_PANNE_STATUSES, type GuestProblem, type UserRole } from '../shared/types.js';
 
@@ -12,6 +13,9 @@ import { GUEST_PROBLEMS, hasPermission, OPEN_PANNE_STATUSES, type GuestProblem, 
  * (kiosk:start); from then on it only holds a kiosk token, which rpc.ts lets
  * through to kiosk:info and kiosk:report and nothing else.
  */
+
+/** Photos per report, from the tablet and the guest's phone together. */
+export const MAX_GUEST_PHOTOS = 3;
 
 const LANG_LABELS: Record<string, string> = { fr: 'Français', en: 'English', ar: 'العربية', de: 'Deutsch' };
 
@@ -51,6 +55,35 @@ export function registerKioskHandlers() {
     };
   };
 
+  /** Kiosk: a link (shown as a QR code) for the guest to send photos from their own phone into this report. */
+  handlers['kiosk:uploadLink'] = async (ctx) => {
+    const sessionId = crypto.randomBytes(16).toString('hex');
+    return { session: sessionId, token: issueUploadToken(sessionId, ctx.actorId!) };
+  };
+
+  /** Kiosk: the phone photos received so far for this report (polled while the guest is on the details step). */
+  handlers['kiosk:uploads'] = async (_ctx, sessionId: string) =>
+    await all<{ id: number; file_path: string }>('SELECT id, file_path FROM kiosk_uploads WHERE session_id = ? AND used = 0 ORDER BY id', [String(sessionId ?? '')]);
+
+  handlers['kiosk:removeUpload'] = async (_ctx, sessionId: string, id: number) => {
+    const row = await get<{ file_path: string }>('SELECT file_path FROM kiosk_uploads WHERE id = ? AND session_id = ? AND used = 0', [id, String(sessionId ?? '')]);
+    if (!row) return;
+    await run('DELETE FROM kiosk_uploads WHERE id = ?', [id]);
+    await deletePhotoFiles([row.file_path]);
+  };
+
+  /** Guest's phone (upload link token): one photo into the kiosk report. The session comes from the token, not the phone. */
+  handlers['guest:upload'] = async (_ctx, sessionId: string, dataUrl: unknown) => {
+    const count = Number((await get<{ c: number }>('SELECT COUNT(*) c FROM kiosk_uploads WHERE session_id = ?', [sessionId]))!.c);
+    if (count >= MAX_GUEST_PHOTOS) throw new Error('MAX_PHOTOS');
+    const used = await get('SELECT id FROM kiosk_uploads WHERE session_id = ? AND used = 1', [sessionId]);
+    if (used) throw new Error('ALREADY_SENT');
+    const file_path = await storePhoto(String(dataUrl ?? ''));
+    await run('INSERT INTO kiosk_uploads (session_id, file_path) VALUES (?, ?)', [sessionId, file_path]);
+    await cleanOldUploads();
+    return { count: count + 1, max: MAX_GUEST_PHOTOS };
+  };
+
   /** Kiosk: a guest's report. Only a problem type and a place are required. */
   handlers['kiosk:report'] = async (ctx, input: any) => {
     const ownerId = ctx.actorId!;
@@ -71,14 +104,33 @@ export function registerKioskHandlers() {
     // A guest who taps "send" twice, or comes back ten minutes later for the same thing,
     // gets the ticket already open instead of a duplicate.
     const placeClause = room ? 'room_id = ?' : 'area_id = ?';
-    const dup = await get<{ ticket_number: string }>(
-      `SELECT ticket_number FROM pannes
+    const dup = await get<{ id: number; ticket_number: string }>(
+      `SELECT id, ticket_number FROM pannes
        WHERE ${placeClause} AND category = ? AND reported_by_role = 'guest'
          AND status IN (${OPEN_PANNE_STATUSES.map(() => '?').join(',')}) AND created_at >= now_txt(INTERVAL '-60 minutes')
        ORDER BY id DESC LIMIT 1`,
       [room?.id ?? area!.id, def.category, ...OPEN_PANNE_STATUSES]
     );
-    if (dup) return { ticket_number: dup.ticket_number, duplicate: true };
+
+    // photos: the one taken on the tablet first, then those sent from the guest's phone
+    const sessionId = typeof input?.upload_session === 'string' ? input.upload_session : '';
+    const phonePhotos = sessionId
+      ? (await all<{ id: number; file_path: string }>('SELECT id, file_path FROM kiosk_uploads WHERE session_id = ? AND used = 0 ORDER BY id', [sessionId]))
+      : [];
+    const markUsed = async () => {
+      if (phonePhotos.length) await run(`UPDATE kiosk_uploads SET used = 1 WHERE id IN (${marks(phonePhotos)})`, phonePhotos.map((u) => u.id));
+    };
+
+    if (dup) {
+      // the guest's photos still reach the team, on the ticket already open
+      const extra = [...(input?.photo ? [await storePhoto(String(input.photo))] : []), ...phonePhotos.map((u) => u.file_path)].slice(0, MAX_GUEST_PHOTOS);
+      for (const file_path of extra) {
+        const { panne } = await addPannePhoto({ panne_id: dup.id, file_path, stage: 'other', user_id: ownerId });
+        await notifyNewPhoto(panne, file_path, ownerId);
+      }
+      await markUsed();
+      return { ticket_number: dup.ticket_number, duplicate: true };
+    }
 
     // a tablet anyone can walk up to: cap how fast it can open tickets
     const recent = (await get<{ c: number }>(
@@ -86,7 +138,8 @@ export function registerKioskHandlers() {
     ))!.c;
     if (Number(recent) >= 20) throw new Error('Trop de signalements en peu de temps. Merci de vous adresser à la réception.');
 
-    const photoPath = input?.photo ? await storePhoto(String(input.photo)) : null;
+    const photos = [...(input?.photo ? [await storePhoto(String(input.photo))] : []), ...phonePhotos.map((u) => u.file_path)].slice(0, MAX_GUEST_PHOTOS);
+    const photoPath = photos[0] ?? null;
     const description = [
       details || def.label,
       `— Client${guestName ? ` : ${guestName}` : ''} · borne réception${lang !== 'fr' ? ` · langue : ${LANG_LABELS[lang]}` : ''}`,
@@ -107,8 +160,23 @@ export function registerKioskHandlers() {
       user_id: ownerId,
     });
     let panne = created.panne;
-    if (photoPath) panne = (await addPannePhoto({ panne_id: panne.id, file_path: photoPath, stage: 'before', user_id: ownerId })).panne;
+    for (const file_path of photos) panne = (await addPannePhoto({ panne_id: panne.id, file_path, stage: 'before', user_id: ownerId })).panne;
+    await markUsed();
     await notifyNewPanne(panne, photoPath, ownerId);
     return { ticket_number: panne.ticket_number, duplicate: false };
   };
 }
+
+/** Phone photos of reports that were never sent: removed after a day (best effort). */
+async function cleanOldUploads() {
+  const old = await all<{ id: number; file_path: string }>("SELECT id, file_path FROM kiosk_uploads WHERE created_at < now_txt(INTERVAL '-1 day') LIMIT 200");
+  if (!old.length) return;
+  await run(`DELETE FROM kiosk_uploads WHERE id IN (${marks(old)})`, old.map((u) => u.id));
+  // a used row's file now belongs to a ticket: only delete files of photos that were never attached
+  const attached = new Set(
+    (await all<{ file_path: string }>(`SELECT file_path FROM panne_photos WHERE file_path IN (${marks(old)})`, old.map((u) => u.file_path))).map((r) => r.file_path)
+  );
+  await deletePhotoFiles(old.map((u) => u.file_path).filter((f) => !attached.has(f)));
+}
+
+const marks = (rows: unknown[]) => rows.map(() => '?').join(',');

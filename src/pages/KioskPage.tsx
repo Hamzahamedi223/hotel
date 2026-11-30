@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import { useAuthStore } from '../store/authStore';
 import { hasPermission, type GuestProblem } from '../../shared/types';
 import {
@@ -30,7 +31,8 @@ const T = {
     whatTitle: 'Quel est le problème ?', placeTitle: 'Quel est votre numéro de chambre ?', placeHint: 'Tapez le numéro sur le clavier',
     unknownRoom: 'Chambre introuvable. Vérifiez le numéro.', commonArea: 'Ce n’est pas dans ma chambre', pickArea: 'Où se trouve le problème ?',
     myRoom: 'C’est dans ma chambre', detailsTitle: 'Voulez-vous ajouter un détail ?', optional: 'Facultatif — vous pouvez envoyer directement.',
-    detailsPh: 'Ex. : la climatisation fait du bruit et ne refroidit pas', namePh: 'Votre nom (facultatif)', photo: 'Ajouter une photo',
+    detailsPh: 'Ex. : la climatisation fait du bruit et ne refroidit pas', namePh: 'Votre nom (facultatif)', photo: 'Prendre une photo avec la tablette',
+phoneTitle: 'La photo est sur votre téléphone ?', phoneText: 'Scannez ce code avec l’appareil photo de votre téléphone, puis choisissez la photo.', photosCount: 'photo(s) ajoutée(s)',
     photoAdded: 'Photo ajoutée', remove: 'Retirer', send: 'Envoyer', sending: 'Envoi…', room: 'Chambre',
     thanks: 'Merci, c’est envoyé !', thanksText: 'Notre équipe a été prévenue et va intervenir rapidement.',
     dupTitle: 'Déjà signalé', dupText: 'Ce problème a déjà été signalé. Notre équipe est prévenue et s’en occupe.',
@@ -45,7 +47,8 @@ const T = {
     whatTitle: 'What is the problem?', placeTitle: 'What is your room number?', placeHint: 'Type the number on the keypad',
     unknownRoom: 'Room not found. Please check the number.', commonArea: 'It’s not in my room', pickArea: 'Where is the problem?',
     myRoom: 'It’s in my room', detailsTitle: 'Would you like to add details?', optional: 'Optional — you can send right away.',
-    detailsPh: 'E.g. the air conditioning is noisy and not cooling', namePh: 'Your name (optional)', photo: 'Add a photo',
+    detailsPh: 'E.g. the air conditioning is noisy and not cooling', namePh: 'Your name (optional)', photo: 'Take a photo with the tablet',
+phoneTitle: 'Photo on your phone?', phoneText: 'Scan this code with your phone camera, then choose the photo.', photosCount: 'photo(s) added',
     photoAdded: 'Photo added', remove: 'Remove', send: 'Send', sending: 'Sending…', room: 'Room',
     thanks: 'Thank you, it’s sent!', thanksText: 'Our team has been notified and will be with you shortly.',
     dupTitle: 'Already reported', dupText: 'This problem has already been reported. Our team is on it.',
@@ -60,7 +63,8 @@ const T = {
     whatTitle: 'ما هي المشكلة؟', placeTitle: 'ما هو رقم غرفتك؟', placeHint: 'اكتب الرقم على لوحة الأرقام',
     unknownRoom: 'الغرفة غير موجودة. تحقّق من الرقم.', commonArea: 'المشكلة ليست في غرفتي', pickArea: 'أين توجد المشكلة؟',
     myRoom: 'المشكلة في غرفتي', detailsTitle: 'هل تريد إضافة تفاصيل؟', optional: 'اختياري — يمكنك الإرسال مباشرة.',
-    detailsPh: 'مثال: المكيّف يصدر ضجيجًا ولا يبرّد', namePh: 'اسمك (اختياري)', photo: 'إضافة صورة',
+    detailsPh: 'مثال: المكيّف يصدر ضجيجًا ولا يبرّد', namePh: 'اسمك (اختياري)', photo: 'التقاط صورة بالجهاز اللوحي',
+phoneTitle: 'الصورة في هاتفك؟', phoneText: 'امسح هذا الرمز بكاميرا هاتفك، ثم اختر الصورة.', photosCount: 'صورة مضافة',
     photoAdded: 'تمت إضافة الصورة', remove: 'حذف', send: 'إرسال', sending: 'جارٍ الإرسال…', room: 'غرفة',
     thanks: 'شكرًا، تم الإرسال!', thanksText: 'تم إعلام فريقنا وسيتدخّل في أقرب وقت.',
     dupTitle: 'تم الإبلاغ مسبقًا', dupText: 'تم الإبلاغ عن هذه المشكلة من قبل، وفريقنا يعمل عليها.',
@@ -75,7 +79,8 @@ const T = {
     whatTitle: 'Was ist das Problem?', placeTitle: 'Wie lautet Ihre Zimmernummer?', placeHint: 'Geben Sie die Nummer auf dem Ziffernfeld ein',
     unknownRoom: 'Zimmer nicht gefunden. Bitte prüfen Sie die Nummer.', commonArea: 'Es ist nicht in meinem Zimmer', pickArea: 'Wo ist das Problem?',
     myRoom: 'Es ist in meinem Zimmer', detailsTitle: 'Möchten Sie Details hinzufügen?', optional: 'Optional — Sie können direkt senden.',
-    detailsPh: 'Z. B. die Klimaanlage ist laut und kühlt nicht', namePh: 'Ihr Name (optional)', photo: 'Foto hinzufügen',
+    detailsPh: 'Z. B. die Klimaanlage ist laut und kühlt nicht', namePh: 'Ihr Name (optional)', photo: 'Foto mit dem Tablet aufnehmen',
+phoneTitle: 'Foto auf Ihrem Handy?', phoneText: 'Scannen Sie diesen Code mit der Handykamera und wählen Sie das Foto aus.', photosCount: 'Foto(s) hinzugefügt',
     photoAdded: 'Foto hinzugefügt', remove: 'Entfernen', send: 'Senden', sending: 'Wird gesendet…', room: 'Zimmer',
     thanks: 'Danke, gesendet!', thanksText: 'Unser Team wurde informiert und kommt in Kürze.',
     dupTitle: 'Bereits gemeldet', dupText: 'Dieses Problem wurde bereits gemeldet. Unser Team kümmert sich darum.',
@@ -100,6 +105,8 @@ const PROBLEMS: { key: GuestProblem; icon: (p: any) => JSX.Element; tone: string
 
 /** Back to the welcome screen after this long without a touch (mid-report), and this long on the thank-you screen. */
 const IDLE_MS = 90_000;
+/** Photos per report (tablet + phone), same limit as the server. */
+const MAX_PHOTOS = 3;
 const DONE_SECONDS = 15;
 
 interface Info {
@@ -120,6 +127,10 @@ export default function KioskPage({ onExit }: { onExit: () => void }) {
   const [details, setDetails] = useState('');
   const [guestName, setGuestName] = useState('');
   const [photo, setPhoto] = useState<string | null>(null);
+  /** Guest's own phone: upload session behind the QR code, and the photos received through it. */
+  const [upload, setUpload] = useState<{ session: string; token: string } | null>(null);
+  const [phonePhotos, setPhonePhotos] = useState<{ id: number; file_path: string }[]>([]);
+  const [qr, setQr] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ ticket_number: string; duplicate: boolean } | null>(null);
@@ -149,6 +160,9 @@ export default function KioskPage({ onExit }: { onExit: () => void }) {
     setDetails('');
     setGuestName('');
     setPhoto(null);
+    setUpload(null);
+    setPhonePhotos([]);
+    setQr(null);
     setError(null);
     setResult(null);
     setSending(false);
@@ -161,7 +175,7 @@ export default function KioskPage({ onExit }: { onExit: () => void }) {
     window.addEventListener('pointerdown', touch);
     window.addEventListener('keydown', touch);
     const id = setInterval(() => {
-      if (step !== 'welcome' && step !== 'done' && step !== 'disabled' && !staffOpen && Date.now() - lastTouch.current > IDLE_MS) reset();
+      if (step !== 'welcome' && step !== 'done' && step !== 'disabled' && !staffOpen && Date.now() - lastTouch.current > (step === 'details' ? 2 * IDLE_MS : IDLE_MS)) reset();
     }, 5000);
     return () => {
       window.removeEventListener('pointerdown', touch);
@@ -181,6 +195,46 @@ export default function KioskPage({ onExit }: { onExit: () => void }) {
   }, [roomText, room, info]);
   const placeOk = areaMode ? areaId != null : room != null;
   const placeLabel = areaMode ? info?.areas.find((a) => a.id === areaId)?.name : room ? `${t.room} ${room.room_number}` : '';
+
+  // details step: get a phone-upload link once per report, then watch for photos sent through it
+  useEffect(() => {
+    if (step !== 'details' || upload) return;
+    window.api.kiosk.uploadLink().then(setUpload).catch(() => {});
+  }, [step, upload]);
+  useEffect(() => {
+    if (!upload) return;
+    const url = `${location.origin}/?photo=${encodeURIComponent(upload.token)}&l=${lang}`;
+    QRCode.toDataURL(url, { margin: 1, width: 360, errorCorrectionLevel: 'L' }).then(setQr).catch(() => setQr(null));
+  }, [upload, lang]);
+  useEffect(() => {
+    if (step !== 'details' || !upload) return;
+    let alive = true;
+    const poll = async () => {
+      try {
+        const rows = await window.api.kiosk.uploads(upload.session);
+        if (!alive) return;
+        setPhonePhotos((prev) => {
+          if (rows.length > prev.length) lastTouch.current = Date.now(); // the guest is busy on their phone
+          return rows.length === prev.length && rows.every((r, i) => r.id === prev[i].id) ? prev : rows;
+        });
+      } catch {
+        /* next poll */
+      }
+    };
+    poll();
+    const id = setInterval(poll, 2500);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [step, upload]);
+
+  async function removePhonePhoto(id: number) {
+    setPhonePhotos((p) => p.filter((x) => x.id !== id));
+    await window.api.kiosk.removeUpload(upload!.session, id).catch(() => {});
+  }
+
+  const photoCount = (photo ? 1 : 0) + phonePhotos.length;
 
   async function addPhoto() {
     try {
@@ -204,6 +258,7 @@ export default function KioskPage({ onExit }: { onExit: () => void }) {
         guest_name: guestName,
         photo,
         lang,
+        upload_session: upload?.session ?? null,
       });
       setResult(r);
       setStep('done');
@@ -369,20 +424,37 @@ export default function KioskPage({ onExit }: { onExit: () => void }) {
                 onChange={(e) => setDetails(e.target.value)}
               />
               <input className="input-lg mb-4" placeholder={t.namePh} value={guestName} maxLength={80} onChange={(e) => setGuestName(e.target.value)} />
-              {photo ? (
-                <div className="flex items-center gap-4 card p-3">
-                  <img src={photo} alt="" className="w-20 h-20 rounded-xl object-cover" />
-                  <div className="flex-1 font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
-                    <IconCheckCircle size={20} /> {t.photoAdded}
-                  </div>
-                  <button onClick={() => setPhoto(null)} className="btn-ghost btn-md">
-                    <IconX size={18} /> {t.remove}
-                  </button>
+              {photoCount > 0 && (
+                <div className="flex items-center gap-3 flex-wrap mb-4">
+                  {[...(photo ? [{ key: 'tablet', src: photo, remove: () => setPhoto(null) }] : []),
+                    ...phonePhotos.map((u) => ({ key: String(u.id), src: u.file_path, remove: () => removePhonePhoto(u.id) }))].map((ph) => (
+                    <div key={ph.key} className="relative">
+                      <img src={ph.src} alt="" className="w-24 h-24 rounded-xl object-cover border border-line" />
+                      <button onClick={ph.remove} aria-label={t.remove} className="absolute -top-2 -end-2 w-8 h-8 rounded-full bg-surface border border-line shadow-xs flex items-center justify-center">
+                        <IconX size={16} />
+                      </button>
+                    </div>
+                  ))}
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                    <IconCheckCircle size={20} /> {photoCount} {t.photosCount}
+                  </span>
                 </div>
-              ) : (
-                <button onClick={addPhoto} className="btn-secondary w-full !py-4 !text-lg !rounded-2xl">
-                  <IconCamera size={22} /> {t.photo}
-                </button>
+              )}
+              {photoCount < MAX_PHOTOS && (
+                <div className="grid sm:grid-cols-[auto_1fr] gap-4 items-center card p-4">
+                  <div className="w-40 h-40 mx-auto rounded-xl bg-white p-2 flex items-center justify-center">
+                    {qr ? <img src={qr} alt="QR" className="w-full h-full" /> : <span className="text-ink-faint text-sm">…</span>}
+                  </div>
+                  <div className="text-center sm:text-start">
+                    <div className="text-lg font-bold mb-1">{t.phoneTitle}</div>
+                    <p className="text-ink-soft mb-3">{t.phoneText}</p>
+                    {!photo && (
+                      <button onClick={addPhoto} className="btn-secondary !py-3 !px-4 !rounded-xl">
+                        <IconCamera size={20} /> {t.photo}
+                      </button>
+                    )}
+                  </div>
+                </div>
               )}
               {error && (
                 <div className="mt-4 p-4 rounded-xl bg-red-500/10 text-red-700 dark:text-red-300 flex items-center gap-2">

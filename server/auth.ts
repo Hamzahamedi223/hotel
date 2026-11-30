@@ -67,3 +67,31 @@ export function verifyKioskToken(token: string | undefined | null): { userId: nu
     return null;
   }
 }
+
+/**
+ * Phone photo links: the kiosk shows a QR code with one of these, the guest's
+ * phone opens it and can add photos to that one kiosk report (`up` session)
+ * for 30 minutes. `by` is the kiosk's staff owner. No `uid` / `kid`, so it
+ * opens neither the staff app nor the kiosk calls.
+ */
+const UPLOAD_TTL_SECONDS = 30 * 60;
+
+export function issueUploadToken(sessionId: string, ownerId: number): string {
+  const body = b64(JSON.stringify({ up: sessionId, by: ownerId, exp: Math.floor(Date.now() / 1000) + UPLOAD_TTL_SECONDS }));
+  return `${body}.${sign(body)}`;
+}
+
+export function verifyUploadToken(token: string | undefined | null): { sessionId: string; ownerId: number } | null {
+  if (!token) return null;
+  const [body, mac] = token.split('.');
+  if (!body || !mac) return null;
+  const expected = sign(body);
+  if (mac.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(expected))) return null;
+  try {
+    const { up, by, exp } = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (typeof up !== 'string' || typeof by !== 'number' || typeof exp !== 'number' || exp < Date.now() / 1000) return null;
+    return { sessionId: up, ownerId: by };
+  } catch {
+    return null;
+  }
+}

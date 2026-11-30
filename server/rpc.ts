@@ -1,7 +1,7 @@
 import { ensureReady, get } from './db.js';
 import { initDatabase } from './seed.js';
 import { handlers, registerHandlers } from './handlers.js';
-import { issueToken, verifyToken, verifyKioskToken } from './auth.js';
+import { issueToken, verifyToken, verifyKioskToken, verifyUploadToken } from './auth.js';
 import { registerKioskHandlers, kioskOwnerAllowed, kioskVersion } from './kiosk.js';
 import { gatewayHandlers, isGatewaySecret } from './whatsapp.js';
 
@@ -9,7 +9,7 @@ registerHandlers();
 registerKioskHandlers();
 
 /** Called with a kiosk token (the guest tablet), never a staff session. */
-const KIOSK_ONLY = new Set(['kiosk:info', 'kiosk:report']);
+const KIOSK_ONLY = new Set(['kiosk:info', 'kiosk:report', 'kiosk:uploadLink', 'kiosk:uploads', 'kiosk:removeUpload']);
 
 /** Channels whose first client argument is the acting user's id — replaced with the token's user. */
 const ACTOR_FIRST = new Set([
@@ -54,6 +54,13 @@ export async function dispatch(method: string, args: unknown, token: string | nu
       throw new RpcError('Borne désactivée. La réception doit la réactiver.', 401);
     }
     return handler({ actorId: kiosk.userId }, ...args);
+  }
+
+  // a guest's phone, from the QR code on the kiosk: may only add photos to that one report
+  if (method === 'guest:upload') {
+    const up = verifyUploadToken(token);
+    if (!up || !(await kioskOwnerAllowed(up.ownerId))) throw new RpcError('EXPIRED', 401);
+    return handler({ actorId: up.ownerId }, up.sessionId, args[0]);
   }
 
   if (method === 'auth:login') {

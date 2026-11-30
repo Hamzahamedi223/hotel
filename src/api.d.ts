@@ -126,8 +126,14 @@ interface HotelApi {
       guest_name?: string;
       photo?: string | null;
       lang?: string;
+      upload_session?: string | null;
     }): Promise<{ ticket_number: string; duplicate: boolean }>;
+    uploadLink(): Promise<{ session: string; token: string }>;
+    uploads(session: string): Promise<{ id: number; file_path: string }[]>;
+    removeUpload(session: string, id: number): Promise<void>;
   };
+  /** A guest's phone, from the kiosk QR code (token in the URL). */
+  guest: { upload(photo: string): Promise<{ count: number; max: number }> };
   print: { document(html: string): Promise<void> };
 }
 
