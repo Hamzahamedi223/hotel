@@ -190,19 +190,28 @@ function panneMessage(p: any, intro?: string) {
  * Who hears about a new ticket: the person it was assigned to; otherwise the
  * department's team members whose métier matches it (a paint problem → the
  * painters), falling back to the whole team when no one has that métier.
+ * When no one on the team has a WhatsApp number (or the assignee has none),
+ * the managers and admins who have one get it instead, so an alert is never
+ * silently dropped.
  */
 async function recipientsForNewPanne(p: any): Promise<Recipient[]> {
   if (p.assigned_to) {
     const u = await get<Recipient>("SELECT id, full_name, phone FROM users WHERE id = ? AND active = 1 AND phone IS NOT NULL AND phone <> ''", [p.assigned_to]);
-    return u ? [u] : [];
+    if (u) return [u];
   }
   const roles = (Object.entries(ROLE_DEPARTMENT) as [UserRole, string][]).filter(([, d]) => d === p.department).map(([r]) => r);
-  if (!roles.length) return [];
-  const team = await all<Recipient & { trade: string | null }>(
-    `SELECT id, full_name, phone, trade FROM users
-     WHERE active = 1 AND phone IS NOT NULL AND phone <> '' AND role IN (${roles.map(() => '?').join(',')})`,
-    roles
-  );
+  const team = roles.length
+    ? await all<Recipient & { trade: string | null }>(
+        `SELECT id, full_name, phone, trade FROM users
+         WHERE active = 1 AND phone IS NOT NULL AND phone <> '' AND role IN (${roles.map(() => '?').join(',')})`,
+        roles
+      )
+    : [];
+  if (!team.length) {
+    return await all<Recipient>(
+      "SELECT id, full_name, phone FROM users WHERE active = 1 AND phone IS NOT NULL AND phone <> '' AND role IN ('manager','admin')"
+    );
+  }
   const trade = tradeForPanne(p);
   const specialists = trade ? team.filter((u) => u.trade === trade) : [];
   return specialists.length ? specialists : team;
