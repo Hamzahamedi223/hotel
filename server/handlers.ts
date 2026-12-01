@@ -383,17 +383,19 @@ export function registerHandlers() {
     await visiblePanne(await actorOf(ctx.actorId), id);
     return await panneDetail(id);
   });
-  /** `photo` is the first photo (data URL), required with the description and the place: the WhatsApp alert is that photo with them as its caption. */
+  /**
+   * `photo` is the first photo (data URL), optional: some problems can't be photographed (Wi-Fi).
+   * The WhatsApp alert is that photo with the place and description as its caption, or the text alone.
+   */
   ipcMain.handle('pannes:create', async (_e, actorId: number, input: PanneInput & { photo?: string }) => {
     await requireRole(actorId, 'panne.create');
     const { photo, ...rest } = input ?? ({} as any);
     const description = String(rest.description ?? '').trim();
-    if (!photo) throw new Error('Ajoutez une photo du problème.');
     if (!description) throw new Error('Décrivez le problème.');
     if (rest.location_type === 'room' ? !rest.room_id : !(rest.area_id || rest.building_id)) throw new Error("Choisissez l'endroit.");
-    const file_path = await storePhoto(photo);
+    const file_path = photo ? await storePhoto(photo) : null;
     const created = await createPanne({ ...rest, description, user_id: actorId });
-    const result = await addPannePhoto({ panne_id: created.panne.id, file_path, stage: 'before', user_id: actorId });
+    const result = file_path ? await addPannePhoto({ panne_id: created.panne.id, file_path, stage: 'before', user_id: actorId }) : created;
     await notifyNewPanne(result.panne, file_path, actorId);
     return result;
   });

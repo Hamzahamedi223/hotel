@@ -842,8 +842,7 @@ function NewPanneForm({ onClose, onSaved, show }: any) {
 
   async function submit() {
     const text = description.trim();
-    // all three go into the WhatsApp alert the team receives
-    if (photos.length === 0) return show('Prenez une photo du problème.', 'error');
+    // these go into the WhatsApp alert the team receives (the photo when there is one)
     if (!text) return show('Décrivez le problème en quelques mots.', 'error');
     if (where === 'room' && !roomId) return show('Choisissez la chambre.', 'error');
     if (where === 'other' && !place) return show("Choisissez l'endroit.", 'error');
@@ -907,7 +906,7 @@ function NewPanneForm({ onClose, onSaved, show }: any) {
         </div>
       }
     >
-      <label className="label">1. Le problème : photo et description (obligatoires)</label>
+      <label className="label">1. Le problème : description (obligatoire) et photo si possible</label>
       {photos.length === 0 ? (
         <div className="flex gap-2 mb-2">
           <button

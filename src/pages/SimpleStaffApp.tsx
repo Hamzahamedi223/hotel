@@ -176,7 +176,6 @@ function ReportForm({ show, onCancel, onSent }: { show: (m: string, k?: any) => 
   }
 
   async function send() {
-    if (photos.length === 0) return show('1. Prenez une photo.', 'error');
     if (!problem) return show('2. Touchez le problème.', 'error');
     if (inRoom && !roomId) return show('3. Choisissez la chambre.', 'error');
     if (!inRoom && !place) return show("3. Choisissez l'endroit.", 'error');
@@ -224,7 +223,7 @@ function ReportForm({ show, onCancel, onSent }: { show: (m: string, k?: any) => 
       </button>
 
       <section className="mb-7">
-        <h2 className={step}><span className={num(photos.length > 0)}>{photos.length > 0 ? '✓' : '1'}</span> Photo</h2>
+        <h2 className={step}><span className={num(photos.length > 0)}>{photos.length > 0 ? '✓' : '1'}</span> Photo <span className="text-sm font-semibold text-ink-faint">(si possible)</span></h2>
         {photos.length === 0 ? (
           <div className="flex gap-2">
             <button onClick={() => addPhoto(true)} className="flex-1 rounded-2xl border-2 border-dashed border-line-strong text-ink-soft flex flex-col items-center gap-2 py-10 text-lg font-bold active:bg-surface-alt">
