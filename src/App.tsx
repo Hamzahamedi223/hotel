@@ -15,6 +15,7 @@ import AuditLogPage from './pages/AuditLogPage';
 import ArchivesPage from './pages/ArchivesPage';
 import SettingsPage from './pages/SettingsPage';
 import KioskPage from './pages/KioskPage';
+import SimpleStaffApp from './pages/SimpleStaffApp';
 import Modal from './components/Modal';
 import { loadKioskToken, saveKioskToken } from './lib/api';
 import Drawer, { ADVANCED_VIEWS, type View } from './components/Drawer';
@@ -23,6 +24,9 @@ import { IconClipboardList, IconMenu, IconSun, IconMoon, IconLogOut, IconArrowLe
 import { applyTheme, getPreferredTheme, type Theme } from './lib/theme';
 import { startLiveSync, stopLiveSync, useLiveTick } from './lib/live';
 import { ROLE_LABELS } from '../shared/types';
+
+/** Floor staff: big-button phone screen (src/pages/SimpleStaffApp.tsx) instead of the full app. */
+const SIMPLE_ROLES: string[] = ['housekeeping', 'technician', 'it'];
 
 const TITLES: Record<View, string> = {
   dashboard: 'Tableau de bord',
@@ -97,6 +101,8 @@ export default function App() {
     );
   }
   if (!user) return <LoginPage />;
+  // housekeeping and the maintenance / IT teams get the simple phone screen, nothing else
+  if (SIMPLE_ROLES.includes(user.role)) return <SimpleStaffApp />;
 
   /** The staff session is dropped: whoever uses the tablet next only gets the guest screen. */
   async function startKiosk() {

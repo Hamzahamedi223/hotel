@@ -225,6 +225,14 @@ export async function setPanneStatus(id: number, next: PanneStatus, actorId: num
       sets.push("notes = COALESCE(notes,'') || ?");
       params.push(`\n[${next}] ${notes}`);
     }
+    // a technician who starts an unassigned ticket takes it ("Je prends"), so the team sees who is on it
+    if (next === 'in_repair' && !p.assigned_to) {
+      const actor = await get<{ role: string }>('SELECT role FROM users WHERE id = ?', [actorId]);
+      if (actor && ['technician', 'it'].includes(actor.role)) {
+        sets.push('assigned_to = ?', 'assigned_at = now_txt()');
+        params.push(actorId);
+      }
+    }
     await run(`UPDATE pannes SET ${sets.join(', ')} WHERE id = ?`, [...params, id]);
     await addPanneComment(id, actorId, notes?.trim() || null, next);
 
