@@ -203,13 +203,19 @@ async function connect() {
     }
     if (u.connection === 'close') {
       const code = (u.lastDisconnect?.error as any)?.output?.statusCode;
+      log(`Connexion fermée (code ${code ?? '?'}) :`, u.lastDisconnect?.error?.message ?? '');
+      if (code === DisconnectReason.connectionReplaced) {
+        log('Une autre passerelle utilise la même session (PC + Render ?) : arrêtez-en une.');
+      }
       if (code === DisconnectReason.loggedOut) {
         log('Déconnecté depuis le téléphone : nouveau QR code.');
         store.clear();
       }
       status = 'connecting';
       await report();
-      setTimeout(() => void connect(), code === DisconnectReason.loggedOut ? 500 : 3000);
+      // a replaced session would kick the other gateway back and forth: wait longer
+      const delay = code === DisconnectReason.loggedOut ? 500 : code === DisconnectReason.connectionReplaced ? 60_000 : 3000;
+      setTimeout(() => void connect(), delay);
     }
   });
 }
@@ -281,7 +287,8 @@ async function pull() {
 
 http
   .createServer((req, res) => {
-    if (req.url?.startsWith('/wake')) void pull();
+    // while disconnected, leave the queue alone: a pull would use up the messages' send attempts
+    if (req.url?.startsWith('/wake') && status === 'open') void pull();
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(status === 'open' ? 'WhatsApp connecté' : `WhatsApp : ${status}`);
   })
