@@ -7,6 +7,7 @@ import makeWASocket, {
   DisconnectReason,
   Browsers,
   BufferJSON,
+  fetchLatestWaWebVersion,
   initAuthCreds,
   proto,
   type AuthenticationState,
@@ -181,9 +182,26 @@ async function report() {
   }
 }
 
+/**
+ * WhatsApp refuses an outdated client (close code 405), and the version built into Baileys
+ * ages between its releases: use the one WhatsApp Web currently serves.
+ */
+async function waVersion() {
+  try {
+    const { version, error } = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(10_000) });
+    if (!error) return version;
+  } catch {
+    /* offline: Baileys' own version */
+  }
+  return undefined;
+}
+
 async function connect() {
   const { state, saveCreds } = store.authState();
-  const s = makeWASocket({ auth: state, logger: pino({ level: 'silent' }), browser: Browsers.windows('Caisse Panne Hôtel') });
+  const version = await waVersion();
+  if (version) log(`Version WhatsApp Web : ${version.join('.')}`);
+  // an undefined key would override Baileys' default version, so leave it out when unknown
+  const s = makeWASocket({ auth: state, ...(version && { version }), logger: pino({ level: 'silent' }), browser: Browsers.windows('Caisse Panne Hôtel') });
   sock = s;
   s.ev.on('creds.update', saveCreds);
   s.ev.on('connection.update', async (u) => {
