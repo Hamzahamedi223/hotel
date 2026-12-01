@@ -265,9 +265,12 @@ export function isGatewaySecret(token: string | null): boolean {
 }
 
 export const gatewayHandlers: Record<string, (...args: any[]) => Promise<any>> = {
-  /** Claims the next messages to send (and hands over any pending command). A claim older than 2 min is retried. */
-  'gateway:pull': async () => {
-    const messages = await transaction(async () => {
+  /**
+   * Claims the next messages to send (and hands over any pending command). A claim older than 2 min is retried.
+   * claim = false only hands over the command: a disconnected gateway still has to obey "change number".
+   */
+  'gateway:pull': async (claim = true) => {
+    const messages = !claim ? [] : await transaction(async () => {
       const rows = await all<any>(
         `SELECT id, to_phone, text, photo FROM whatsapp_outbox
          WHERE status = 'pending' OR (status = 'sending' AND claimed_at < now_txt('-2 minutes'))

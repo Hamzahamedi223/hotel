@@ -188,7 +188,16 @@ function WhatsAppPanel({ show }: { show: (msg: string, kind?: any) => void }) {
           <img src={wa.qr_image} alt="QR code WhatsApp" className="mx-auto w-56 h-56 rounded-lg bg-white p-2" />
         </div>
       )}
-      {wa.status === 'connecting' && <p className="text-sm text-ink-soft">Connexion à WhatsApp…</p>}
+      {wa.status === 'connecting' && (
+        <>
+          <p className="text-sm text-ink-soft mb-3">
+            Connexion à WhatsApp… Si cela dure plus d’une minute, la session n’est plus acceptée : reliez le numéro à nouveau.
+          </p>
+          <button onClick={unlink} disabled={wa.logout_pending} className="btn-secondary btn-sm">
+            {wa.logout_pending ? 'Nouveau QR code en préparation…' : 'Relier à nouveau (nouveau QR code)'}
+          </button>
+        </>
+      )}
       {wa.status === 'offline' && (
         <p className="text-sm text-ink-soft">
           <span className="badge-neutral">Hors ligne</span> La passerelle WhatsApp ne répond pas. Les alertes attendent et partiront dès

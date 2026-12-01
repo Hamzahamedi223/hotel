@@ -294,10 +294,27 @@ http
   })
   .listen(PORT, () => log(`Passerelle WhatsApp sur le port ${PORT}, app : ${APP_URL}`));
 
+/**
+ * While not connected, only look for a "change number" request: a session WhatsApp keeps
+ * refusing is dropped here, and the next connection shows a new QR code in Réglages.
+ */
+async function checkCommand() {
+  try {
+    const { command } = await api<{ command: string | null }>('gateway:pull', false);
+    if (command !== 'logout') return;
+    log('Changement de numéro demandé depuis l’app : session effacée, nouveau QR code.');
+    store.clear();
+    sock?.end(undefined); // the close handler reconnects with empty credentials → QR code
+  } catch (err: any) {
+    log('Lecture des commandes échouée :', err.message);
+  }
+}
+
 setInterval(() => {
   // the poll doubles as a heartbeat, so Réglages can tell when the gateway is down
   void report();
   if (status === 'open') void pull();
+  else if (status === 'connecting') void checkCommand();
 }, POLL_MS);
 if (KEEPALIVE_URL) setInterval(() => void fetch(`${KEEPALIVE_URL}/health`).catch(() => {}), 10 * 60_000);
 
