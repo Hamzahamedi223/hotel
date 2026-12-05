@@ -22,10 +22,14 @@ export async function settingsMap(): Promise<Record<string, string>> {
 
 async function nextNumber(prefix: string, table: string, column: string): Promise<string> {
   const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const like = `${prefix}-${ymd}-%`;
+  const head = `${prefix}-${ymd}-`;
   await run('SELECT pg_advisory_xact_lock(hashtext(?))', [table]);
-  const count = (await get<{ c: number }>(`SELECT COUNT(*) as c FROM ${table} WHERE ${column} ILIKE ?`, [like]))!.c;
-  return `${prefix}-${ymd}-${String(count + 1).padStart(4, '0')}`;
+  // highest number used today, not a count: a deleted ticket must not make the next number collide
+  const last = (await get<{ n: number | null }>(
+    `SELECT MAX(CAST(substr(${column}, ${head.length + 1}) AS INTEGER)) AS n FROM ${table} WHERE ${column} LIKE ? AND substr(${column}, ${head.length + 1}) ~ '^[0-9]+$'`,
+    [`${head}%`]
+  ))?.n ?? 0;
+  return `${head}${String(Number(last) + 1).padStart(4, '0')}`;
 }
 
 /* ---------- ticket visibility -------------------------------------------- */
@@ -331,6 +335,10 @@ export async function addPannePart(input: PannePartInput) {
   return transaction(async () => {
     const p = await get<any>('SELECT * FROM pannes WHERE id = ?', [input.panne_id]);
     if (!p) throw new Error('Ticket introuvable.');
+    input = { ...input, qty: Number(input.qty), unit_cost: Number(input.unit_cost ?? 0) };
+    if (!Number.isFinite(input.qty) || input.qty <= 0) throw new Error('La quantité doit être supérieure à 0.');
+    if (!Number.isFinite(input.unit_cost) || input.unit_cost < 0) throw new Error('Le prix unitaire ne peut pas être négatif.');
+    if (!String(input.label ?? '').trim()) throw new Error('Indiquez la pièce.');
     const amount = round2(input.qty * input.unit_cost);
     await run('INSERT INTO panne_parts (panne_id, part_id, label, qty, unit_cost, amount) VALUES (?,?,?,?,?,?)', [
       input.panne_id, input.part_id ?? null, input.label, input.qty, input.unit_cost, amount,

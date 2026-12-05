@@ -3,6 +3,7 @@ export {};
 interface HotelApi {
   auth: {
     login(username: string, password: string): Promise<{ id: number; username: string; full_name: string; role: import('../shared/types').UserRole }>;
+    changePassword(currentPassword: string, newPassword: string): Promise<void>;
   };
   users: {
     list(): Promise<any[]>;

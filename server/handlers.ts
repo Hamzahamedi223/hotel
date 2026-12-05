@@ -94,26 +94,45 @@ function buildSet(fields: string[], input: Record<string, any>) {
 export function registerHandlers() {
   /* ---------- AUTH / USERS ---------- */
   ipcMain.handle('auth:login', async (_e, username: string, password: string) => {
+    username = String(username ?? '').trim();
+    // the app is on the internet: slow down password guessing (10 failures per username per 15 min)
+    const failKey = JSON.stringify({ username: username.toLowerCase() });
+    const fails = (await get<{ c: number }>(
+      "SELECT COUNT(*) c FROM audit_logs WHERE action = 'auth.fail' AND details = ? AND created_at >= now_txt(interval '-15 minutes')",
+      [failKey]
+    ))!.c;
+    if (Number(fails) >= 10) throw new Error('Trop de tentatives. Réessayez dans 15 minutes.');
     const user = await get<any>('SELECT * FROM users WHERE username = ?', [username]);
-    if (!user || !user.active || !bcrypt.compareSync(password, user.password_hash)) {
+    if (!user || !user.active || typeof password !== 'string' || !bcrypt.compareSync(password, user.password_hash)) {
+      await run('INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details) VALUES (NULL, ?, NULL, NULL, ?)', ['auth.fail', failKey]);
       throw new Error('Identifiants invalides.');
     }
     await audit(user.id, 'auth.login', 'user', user.id);
     return { id: user.id, username: user.username, full_name: user.full_name, role: user.role };
   });
 
-  ipcMain.handle('users:list', async () => await all('SELECT id, username, full_name, role, active, phone, trade FROM users ORDER BY full_name'));
+  ipcMain.handle('users:list', async (ctx) => {
+    await requireRole(ctx.actorId!, 'user.manage'); // phone numbers: admin only
+    return await all('SELECT id, username, full_name, role, active, phone, trade FROM users ORDER BY full_name');
+  });
   ipcMain.handle('users:technicians', async () => await all("SELECT id, username, full_name, role FROM users WHERE role IN ('technician','it') AND active = 1 ORDER BY full_name"));
 
   ipcMain.handle('users:create', async (_e, actorId: number, input: any) => {
     await requireRole(actorId, 'user.manage');
+    const username = String(input?.username ?? '').trim();
+    const full_name = String(input?.full_name ?? '').trim();
+    const role = String(input?.role ?? '') as UserRole;
+    if (!username || !full_name) throw new Error('Nom et identifiant sont requis.');
+    if (!USER_ROLES.includes(role)) throw new Error('Rôle invalide.');
+    const password = validPassword(input?.password);
     const phone = normalizePhone(input?.phone);
     const trade = validTrade(input?.trade);
-    const hash = bcrypt.hashSync(input.password, 10);
+    if (await get('SELECT id FROM users WHERE username = ?', [username])) throw new Error(`L'identifiant « ${username} » est déjà utilisé.`);
+    const hash = bcrypt.hashSync(password, 10);
     const { lastInsertRowid } = await run('INSERT INTO users (username, password_hash, full_name, role, phone, trade) VALUES (?,?,?,?,?,?)', [
-      input.username, hash, input.full_name, input.role, phone, trade,
+      username, hash, full_name, role, phone, trade,
     ]);
-    await audit(actorId, 'user.create', 'user', lastInsertRowid, { username: input.username, role: input.role, phone, trade });
+    await audit(actorId, 'user.create', 'user', lastInsertRowid, { username, role, phone, trade });
     return { id: lastInsertRowid };
   });
   ipcMain.handle('users:update', async (_e, actorId: number, userId: number, input: any) => {
@@ -134,6 +153,10 @@ export function registerHandlers() {
     await run('UPDATE users SET username = ?, full_name = ?, role = ?, phone = ?, trade = ? WHERE id = ?', [username, full_name, role, phone, trade, userId]);
     await audit(actorId, 'user.update', 'user', userId, { before, after: { username, full_name, role, phone, trade } });
   });
+  function validPassword(p: unknown): string {
+    if (typeof p !== 'string' || p.length < 6) throw new Error('Le mot de passe doit faire au moins 6 caractères.');
+    return p;
+  }
   function validTrade(t: unknown): string | null {
     if (!t) return null;
     if (typeof t !== 'string' || !(t in TRADE_LABELS)) throw new Error('Métier invalide.');
@@ -145,9 +168,20 @@ export function registerHandlers() {
     await run('UPDATE users SET active = ? WHERE id = ?', [active ? 1 : 0, userId]);
     await audit(actorId, 'user.setActive', 'user', userId, { active });
   });
+  /** Any logged-in user, on their own account only: the user comes from the session token, never from the client. */
+  ipcMain.handle('auth:changePassword', async ({ actorId }, currentPassword: string, newPassword: string) => {
+    if (actorId == null) throw new Error('Session expirée. Reconnectez-vous.');
+    validPassword(newPassword);
+    const user = await get<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', [actorId]);
+    if (!user || typeof currentPassword !== 'string' || !bcrypt.compareSync(currentPassword, user.password_hash)) {
+      throw new Error('Mot de passe actuel incorrect.');
+    }
+    await run('UPDATE users SET password_hash = ? WHERE id = ?', [bcrypt.hashSync(newPassword, 10), actorId]);
+    await audit(actorId, 'auth.changePassword', 'user', actorId);
+  });
   ipcMain.handle('users:resetPassword', async (_e, actorId: number, userId: number, newPassword: string) => {
     await requireRole(actorId, 'user.manage');
-    await run('UPDATE users SET password_hash = ? WHERE id = ?', [bcrypt.hashSync(newPassword, 10), userId]);
+    await run('UPDATE users SET password_hash = ? WHERE id = ?', [bcrypt.hashSync(validPassword(newPassword), 10), userId]);
     await audit(actorId, 'user.resetPassword', 'user', userId);
   });
 
@@ -538,7 +572,7 @@ export function registerHandlers() {
     await requireRole(actorId, 'inventory.manage');
     const refs = (await get<{ c: number }>('SELECT COUNT(*) c FROM panne_parts WHERE part_id = ?', [id]))!.c;
     if (refs > 0) throw new Error(`Impossible de supprimer : ${refs} ligne(s) d'intervention rattachée(s).`);
-    await run('DELETE FROM inventory_parts WHERE id = ? FOR UPDATE', [id]);
+    await run('DELETE FROM inventory_parts WHERE id = ?', [id]);
     await audit(actorId, 'inventory.delete', 'inventory_part', id);
   });
   ipcMain.handle('inventory:receive', async (_e, actorId: number, input: any) => {
@@ -608,9 +642,13 @@ export function registerHandlers() {
     await requireRole(actorId, 'audit.view');
     return await all('SELECT a.*, u.full_name AS user_name FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.created_at DESC LIMIT ?', [limit]);
   });
-  ipcMain.handle('reports:dailyLog', async (_e, date: string) =>
-    await all(`${PANNE_LIST_SELECT} WHERE substr(p.created_at, 1, 10) = substr(?::text, 1, 10) ORDER BY p.created_at`, [date])
-  );
+  ipcMain.handle('reports:dailyLog', async (ctx, date: string) => {
+    const visible = panneScope(await actorOf(ctx.actorId));
+    return await all(
+      `${PANNE_LIST_SELECT} WHERE substr(p.created_at, 1, 10) = substr(?::text, 1, 10) AND ${visible.sql} ORDER BY p.created_at`,
+      [String(date ?? ''), ...visible.params]
+    );
+  });
 
   /* ---------- SETTINGS / BACKUP ---------- */
   ipcMain.handle('settings:get', async () => await settingsMap());

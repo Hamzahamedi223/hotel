@@ -44,7 +44,7 @@ export async function dispatch(method: string, args: unknown, token: string | nu
     if (!gatewayHandlers[method] || !Array.isArray(args)) throw new RpcError('Requête invalide.', 400);
     return gatewayHandlers[method](...args);
   }
-  const handler = handlers[method];
+  const handler = Object.hasOwn(handlers, method) ? handlers[method] : undefined;
   if (!handler || !Array.isArray(args)) throw new RpcError('Requête invalide.', 400);
 
   if (KIOSK_ONLY.has(method)) {

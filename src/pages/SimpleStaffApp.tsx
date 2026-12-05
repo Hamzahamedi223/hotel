@@ -5,6 +5,7 @@ import { useLiveTick } from '../lib/live';
 import { fileUrl } from '../lib/format';
 import { useToast, ToastHost } from '../components/Toast';
 import RoomPicker from '../components/RoomPicker';
+import ChangePasswordModal from '../components/ChangePasswordModal';
 import { GUEST_PROBLEMS, departmentForCategory, type GuestProblem, type PanneStatus } from '../../shared/types';
 import {
   IconSnowflake, IconDroplet, IconPlunger, IconZap, IconTv, IconWifi, IconKey, IconSparkles, IconHelpCircle,
@@ -67,6 +68,7 @@ export default function SimpleStaffApp() {
   const logout = useAuthStore((s) => s.logout);
   const reporter = user.role === 'housekeeping';
   const { toast, show } = useToast();
+  const [pwOpen, setPwOpen] = useState(false);
 
   return (
     <div className="h-[100dvh] flex flex-col bg-canvas text-ink">
@@ -78,6 +80,9 @@ export default function SimpleStaffApp() {
           <div className="font-bold truncate">Bonjour {user.full_name.split(' ')[0]}</div>
           <div className="text-xs text-ink-faint">{reporter ? 'Housekeeping' : 'Maintenance'}</div>
         </div>
+        <button onClick={() => setPwOpen(true)} className="btn-ghost btn-sm !px-3" aria-label="Changer mon mot de passe" title="Changer mon mot de passe">
+          <IconKey size={18} />
+        </button>
         <button onClick={logout} className="btn-ghost btn-sm !px-3" aria-label="Déconnexion">
           <IconLogOut size={18} /> <span className="text-sm">Sortir</span>
         </button>
@@ -87,6 +92,15 @@ export default function SimpleStaffApp() {
           {reporter ? <ReporterHome show={show} /> : <WorkerHome show={show} />}
         </div>
       </div>
+      {pwOpen && (
+        <ChangePasswordModal
+          onClose={() => setPwOpen(false)}
+          onDone={() => {
+            setPwOpen(false);
+            show('Mot de passe modifié.', 'success');
+          }}
+        />
+      )}
       <ToastHost toast={toast} />
     </div>
   );

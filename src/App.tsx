@@ -17,10 +17,12 @@ import SettingsPage from './pages/SettingsPage';
 import KioskPage from './pages/KioskPage';
 import SimpleStaffApp from './pages/SimpleStaffApp';
 import Modal from './components/Modal';
+import ChangePasswordModal from './components/ChangePasswordModal';
+import { useToast, ToastHost } from './components/Toast';
 import { loadKioskToken, saveKioskToken } from './lib/api';
 import Drawer, { ADVANCED_VIEWS, type View } from './components/Drawer';
 import { useSimpleMode } from './lib/mode';
-import { IconClipboardList, IconMenu, IconSun, IconMoon, IconLogOut, IconArrowLeft, IconLayoutDashboard, IconWrench } from './components/icons';
+import { IconClipboardList, IconMenu, IconSun, IconMoon, IconLogOut, IconArrowLeft, IconLayoutDashboard, IconWrench, IconKey } from './components/icons';
 import { applyTheme, getPreferredTheme, type Theme } from './lib/theme';
 import { startLiveSync, stopLiveSync, useLiveTick } from './lib/live';
 import { ROLE_LABELS } from '../shared/types';
@@ -59,6 +61,8 @@ export default function App() {
   const [kiosk, setKiosk] = useState(() => loadKioskToken() != null);
   const [kioskConfirm, setKioskConfirm] = useState(false);
   const [kioskError, setKioskError] = useState<string | null>(null);
+  const [pwOpen, setPwOpen] = useState(false);
+  const { toast, show } = useToast();
 
   const tick = useLiveTick();
   const simple = useSimpleMode();
@@ -152,6 +156,15 @@ export default function App() {
                   <div className="text-sm font-semibold truncate">{user.full_name}</div>
                   <div className="text-xs text-ink-faint">{ROLE_LABELS[user.role] ?? user.role}</div>
                 </div>
+                <button
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    setPwOpen(true);
+                  }}
+                  className="nav-item w-full"
+                >
+                  <IconKey size={16} /> Changer mon mot de passe
+                </button>
                 <button onClick={logout} className="nav-item w-full !text-red-600 dark:!text-red-400 hover:!bg-red-500/10">
                   <IconLogOut size={16} /> Déconnexion
                 </button>
@@ -218,6 +231,16 @@ export default function App() {
             </div>
           </Modal>
         )}
+        {pwOpen && (
+          <ChangePasswordModal
+            onClose={() => setPwOpen(false)}
+            onDone={() => {
+              setPwOpen(false);
+              show('Mot de passe modifié.', 'success');
+            }}
+          />
+        )}
+        <ToastHost toast={toast} />
       </div>
     </div>
   );
