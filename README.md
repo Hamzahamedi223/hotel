@@ -159,7 +159,7 @@ for every user.
 | user | password | role |
 |---|---|---|
 | `admin` | `admin123` | Administrateur — accès complet |
-| `manager` | `manager123` | Responsable maintenance — assignation, achats, rapports |
+| `manager` | `manager123` | Responsable maintenance — voit tous les tickets et les assigne |
 | `reception` | `reception123` | Réception — signalement de pannes |
 | `housekeeping` | `housekeeping123` | Housekeeping — signalement de pannes chambres |
 | `technicien` | `technicien123` | Technicien maintenance — répond aux tickets Maintenance (ne crée pas de tickets) |

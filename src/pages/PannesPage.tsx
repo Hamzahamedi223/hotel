@@ -257,7 +257,7 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
             </div>
 
             {/* Administration: full status control. Department teams answer from the thread below instead. */}
-            {hasPermission(user.role, 'panne.status') && !['closed', 'cancelled'].includes(p.status) && (
+            {(hasPermission(user.role, 'panne.status') || hasPermission(user.role, 'panne.assign')) && !['closed', 'cancelled'].includes(p.status) && (
               <div className="flex flex-wrap items-center gap-2 mb-6">
                 <span className="text-xs font-semibold text-ink-faint uppercase tracking-wide mr-1">Statut :</span>
                 {ALLOWED_TRANSITIONS[p.status as PanneStatus]

@@ -290,34 +290,34 @@ export interface MaintenanceSchedule {
 
 export const PERMISSIONS: Record<string, UserRole[]> = {
   /** Report a new problem. Department teams (maintenance, IT) only respond to tickets, they never open them. */
-  'panne.create': ['admin', 'manager', 'reception', 'housekeeping'],
+  'panne.create': ['admin', 'reception', 'housekeeping'],
   /** See every ticket; everyone else only sees their department's (see ROLE_DEPARTMENT). */
   'panne.viewAll': ['admin', 'manager', 'reception', 'housekeeping'],
   /** Write on a ticket's thread (e.g. a reporter answering "besoin d'informations"). */
   'panne.comment': ['admin', 'manager', 'reception', 'housekeeping', 'technician', 'it'],
   /** Any status change (see canSetStatus); department teams are limited to RESPONSE_STATUSES. */
-  'panne.status': ['admin', 'manager'],
+  'panne.status': ['admin'],
   'panne.respond': ['technician', 'it'],
   'panne.assign': ['admin', 'manager'],
   /** Diagnosis, interventions, parts, costs. */
-  'panne.manage': ['admin', 'manager', 'technician', 'it'],
-  'panne.close': ['admin', 'manager'],
-  'panne.cancel': ['admin', 'manager'],
-  'room.manage': ['admin', 'manager'],
-  'equipment.manage': ['admin', 'manager', 'technician'],
-  'inventory.manage': ['admin', 'manager', 'technician'],
-  'purchase.manage': ['admin', 'manager'],
-  'maintenance.manage': ['admin', 'manager', 'technician'],
-  'contractor.manage': ['admin', 'manager'],
-  'reports.view': ['admin', 'manager'],
-  'audit.view': ['admin', 'manager'],
+  'panne.manage': ['admin', 'technician', 'it'],
+  'panne.close': ['admin'],
+  'panne.cancel': ['admin'],
+  'room.manage': ['admin'],
+  'equipment.manage': ['admin', 'technician'],
+  'inventory.manage': ['admin', 'technician'],
+  'purchase.manage': ['admin'],
+  'maintenance.manage': ['admin', 'technician'],
+  'contractor.manage': ['admin'],
+  'reports.view': ['admin'],
+  'audit.view': ['admin'],
   /** Weekly PDF archives of finished tickets (server/archive.ts). */
-  'archive.view': ['admin', 'manager'],
+  'archive.view': ['admin'],
   'archive.run': ['admin'],
   'user.manage': ['admin'],
   'settings.manage': ['admin'],
   /** Turn a tablet into the guest kiosk (Borne client) at the front desk. */
-  'kiosk.setup': ['admin', 'manager', 'reception'],
+  'kiosk.setup': ['admin', 'reception'],
 };
 
 export function hasPermission(role: UserRole, permission: keyof typeof PERMISSIONS): boolean {
