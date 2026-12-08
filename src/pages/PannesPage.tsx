@@ -40,10 +40,13 @@ import {
   IconAlertTriangle,
   IconX,
   IconChevronDown,
+  IconFilter,
 } from '../components/icons';
 import { useLiveTick } from '../lib/live';
 import RoomPicker from '../components/RoomPicker';
 import { useSimpleMode } from '../lib/mode';
+import { useTicketFilters, activeFilterCount } from '../store/ticketFilters';
+import type { TicketFilters } from '../store/ticketFilters';
 
 /** Staff a ticket of this department can be assigned to (technicians for maintenance, IT users for IT). */
 function staffFor(technicians: any[], department: string, keepId?: number | null) {
@@ -64,8 +67,9 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
   const simple = useSimpleMode();
   const { technicians, contractors, parts } = useLookups();
   const [rows, setRows] = useState<any[]>([]);
-  const [scope, setScope] = useState('open');
-  const [priority, setPriority] = useState('');
+  const filters = useTicketFilters((s) => s.filters);
+  const setFilters = useTicketFilters((s) => s.set);
+  const [showFilters, setShowFilters] = useState(false);
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [detail, setDetail] = useState<any | null>(null);
@@ -76,8 +80,23 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
   const { toast, show } = useToast();
 
   const load = useCallback(async () => {
-    setRows(await window.api.pannes.list({ scope: scope || undefined, priority: priority || undefined, query: query || undefined }));
-  }, [scope, priority, query]);
+    const f = filters;
+    setRows(
+      await window.api.pannes.list({
+        scope: f.scope || undefined,
+        priority: f.priority || undefined,
+        department: f.department || undefined,
+        fixedBy: f.fixedBy ? Number(f.fixedBy) : undefined,
+        assignedBy: f.assignedBy ? Number(f.assignedBy) : undefined,
+        reportedBy: f.reportedBy ? Number(f.reportedBy) : undefined,
+        unassigned: f.unassigned || undefined,
+        dateField: f.dateField,
+        dateFrom: f.dateFrom || undefined,
+        dateTo: f.dateTo || undefined,
+        query: query || undefined,
+      })
+    );
+  }, [filters, query]);
   useEffect(() => {
     load();
   }, [load, tick]);
@@ -163,19 +182,14 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
             {SCOPES.map((s) => (
               <button
                 key={s.key}
-                onClick={() => setScope(s.key)}
-                className={`text-xs font-semibold px-2.5 py-1.5 rounded-md flex-1 ${scope === s.key ? 'bg-brand-600 text-white' : 'bg-surface-alt text-ink-soft'}`}
+                onClick={() => setFilters({ scope: s.key })}
+                className={`text-xs font-semibold px-2.5 py-1.5 rounded-md flex-1 ${filters.scope === s.key ? 'bg-brand-600 text-white' : 'bg-surface-alt text-ink-soft'}`}
               >
                 {s.label}
               </button>
             ))}
           </div>
-          <select className="select !py-2 text-sm" value={priority} onChange={(e) => setPriority(e.target.value)}>
-            <option value="">Toutes priorités</option>
-            {Object.entries(PANNE_PRIORITY_LABELS).map(([k, v]) => (
-              <option key={k} value={k}>{v}</option>
-            ))}
-          </select>
+          <FilterPanel open={showFilters} onToggle={() => setShowFilters((v) => !v)} />
         </div>
         <div className="flex-1 overflow-y-auto scrollbar-thin p-2">
           {rows.map((r) => (
@@ -288,6 +302,18 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
                   <span className="text-ink-soft">Technicien</span>
                   <span className="font-semibold">{p.assigned_to_name ?? '—'}</span>
                 </div>
+                {p.assigned_by_name && (
+                  <div className="flex justify-between py-1 gap-2">
+                    <span className="text-ink-soft">Assigné par</span>
+                    <span className="font-semibold text-right">{p.assigned_by_name}{p.assigned_at ? <span className="font-normal text-ink-faint"> · {dateTime(p.assigned_at)}</span> : null}</span>
+                  </div>
+                )}
+                {p.resolved_by_name && (
+                  <div className="flex justify-between py-1 gap-2">
+                    <span className="text-ink-soft">Résolu par</span>
+                    <span className="font-semibold text-right">{p.resolved_by_name}{p.resolved_at ? <span className="font-normal text-ink-faint"> · {dateTime(p.resolved_at)}</span> : null}</span>
+                  </div>
+                )}
                 {(!simple || p.contractor_name) && (
                   <div className="flex justify-between py-1">
                     <span className="text-ink-soft">Prestataire externe</span>
@@ -422,6 +448,201 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
       <ToastHost toast={toast} />
     </div>
   );
+}
+
+/** YYYY-MM-DD of a local date. */
+function ymd(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function daysAgo(n: number) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return ymd(d);
+}
+
+const DATE_PRESETS: { label: string; from: () => string }[] = [
+  { label: "Aujourd'hui", from: () => daysAgo(0) },
+  { label: '7 jours', from: () => daysAgo(6) },
+  { label: '30 jours', from: () => daysAgo(29) },
+  { label: 'Ce mois', from: () => ymd(new Date(new Date().getFullYear(), new Date().getMonth(), 1)) },
+];
+
+type Person = { id: number; full_name: string };
+
+/**
+ * "Filtres" button, the panel it opens (people, service, priority, dates),
+ * and one removable chip per active filter so a filtered list never looks
+ * like the whole list.
+ */
+function FilterPanel({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const filters = useTicketFilters((s) => s.filters);
+  const setFilters = useTicketFilters((s) => s.set);
+  const resetFilters = useTicketFilters((s) => s.reset);
+  const [people, setPeople] = useState<{ fixers: Person[]; assigners: Person[]; reporters: Person[] }>({ fixers: [], assigners: [], reporters: [] });
+  const count = activeFilterCount(filters);
+  const hasPeopleFilter = !!(filters.fixedBy || filters.assignedBy || filters.reportedBy);
+
+  // the lists only need to be fresh when the panel opens, or to name a person in a chip
+  useEffect(() => {
+    if (open || hasPeopleFilter) window.api.pannes.filterOptions().then(setPeople).catch(() => {});
+  }, [open, hasPeopleFilter]);
+
+  const nameOf = (list: Person[], id: string) => list.find((u) => String(u.id) === id)?.full_name ?? '…';
+  const today = ymd(new Date());
+
+  function setDateField(dateField: TicketFilters['dateField']) {
+    // resolved dates only exist on finished tickets: don't leave the user on an always-empty "Ouverts" list
+    setFilters(dateField === 'resolved' && filters.scope === 'open' ? { dateField, scope: '' } : { dateField });
+  }
+
+  function dateChipLabel() {
+    const what = filters.dateField === 'resolved' ? 'Résolus' : 'Créés';
+    if (filters.dateFrom && filters.dateTo) {
+      return filters.dateFrom === filters.dateTo ? `${what} le ${fr(filters.dateFrom)}` : `${what} du ${fr(filters.dateFrom)} au ${fr(filters.dateTo)}`;
+    }
+    if (filters.dateFrom) return `${what} depuis le ${fr(filters.dateFrom)}`;
+    return `${what} jusqu'au ${fr(filters.dateTo)}`;
+  }
+
+  const chips: { key: string; label: string; clear: Partial<TicketFilters> }[] = [];
+  if (filters.priority) chips.push({ key: 'priority', label: PANNE_PRIORITY_LABELS[filters.priority as PannePriority], clear: { priority: '' } });
+  if (filters.department) chips.push({ key: 'department', label: DEPARTMENT_LABELS[filters.department as Department], clear: { department: '' } });
+  if (filters.fixedBy) chips.push({ key: 'fixedBy', label: `Réparé par ${nameOf(people.fixers, filters.fixedBy)}`, clear: { fixedBy: '' } });
+  if (filters.assignedBy) chips.push({ key: 'assignedBy', label: `Assigné par ${nameOf(people.assigners, filters.assignedBy)}`, clear: { assignedBy: '' } });
+  if (filters.reportedBy) chips.push({ key: 'reportedBy', label: `Signalé par ${nameOf(people.reporters, filters.reportedBy)}`, clear: { reportedBy: '' } });
+  if (filters.unassigned) chips.push({ key: 'unassigned', label: 'Sans technicien', clear: { unassigned: false } });
+  if (filters.dateFrom || filters.dateTo) chips.push({ key: 'date', label: dateChipLabel(), clear: { dateFrom: '', dateTo: '' } });
+
+  return (
+    <div>
+      <div className="flex items-center gap-2">
+        <button onClick={onToggle} className={`btn-sm flex-1 justify-center ${count ? 'btn-primary' : 'btn-secondary'}`} aria-expanded={open}>
+          <IconFilter size={14} /> Filtres{count ? ` (${count})` : ''}
+          <IconChevronDown size={14} className={open ? 'rotate-180 transition-transform' : 'transition-transform'} />
+        </button>
+        {count > 0 && (
+          <button onClick={() => resetFilters({ scope: filters.scope, dateField: filters.dateField })} className="btn-ghost btn-sm">
+            Effacer
+          </button>
+        )}
+      </div>
+
+      {!open && chips.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mt-2">
+          {chips.map((c) => (
+            <span key={c.key} className="inline-flex items-center gap-1 rounded-full bg-brand-600/10 text-brand-700 dark:text-brand-300 text-[11px] font-semibold pl-2.5 pr-1 py-0.5 max-w-full">
+              <span className="truncate">{c.label}</span>
+              <button aria-label={`Retirer le filtre ${c.label}`} onClick={() => setFilters(c.clear)} className="rounded-full p-0.5 hover:bg-brand-600/20">
+                <IconX size={11} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {open && (
+        <div className="mt-2.5 space-y-2.5">
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="label">Priorité</label>
+              <select className="select !py-1.5 text-sm" value={filters.priority} onChange={(e) => setFilters({ priority: e.target.value })}>
+                <option value="">Toutes</option>
+                {Object.entries(PANNE_PRIORITY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="label">Service</label>
+              <select className="select !py-1.5 text-sm" value={filters.department} onChange={(e) => setFilters({ department: e.target.value })}>
+                <option value="">Tous</option>
+                {Object.entries(DEPARTMENT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </div>
+          </div>
+
+          <PersonSelect
+            label="Réparé par (technicien)"
+            value={filters.fixedBy}
+            people={people.fixers}
+            onChange={(v) => setFilters({ fixedBy: v, unassigned: v ? false : filters.unassigned })}
+          />
+          <PersonSelect label="Assigné par" value={filters.assignedBy} people={people.assigners} onChange={(v) => setFilters({ assignedBy: v })} />
+          <PersonSelect label="Signalé par" value={filters.reportedBy} people={people.reporters} onChange={(v) => setFilters({ reportedBy: v })} />
+
+          <label className="flex items-center gap-2 text-sm text-ink-soft cursor-pointer">
+            <input
+              type="checkbox"
+              checked={filters.unassigned}
+              onChange={(e) => setFilters({ unassigned: e.target.checked, fixedBy: e.target.checked ? '' : filters.fixedBy })}
+            />
+            Seulement les tickets sans technicien
+          </label>
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <span className="label !mb-0">Date</span>
+              <div className="flex gap-1 bg-surface-alt rounded-md p-0.5">
+                {(['created', 'resolved'] as const).map((k) => (
+                  <button
+                    key={k}
+                    onClick={() => setDateField(k)}
+                    className={`text-[11px] font-semibold px-2 py-0.5 rounded ${filters.dateField === k ? 'bg-surface shadow-xs text-ink' : 'text-ink-soft'}`}
+                  >
+                    {k === 'created' ? 'Création' : 'Résolution'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {DATE_PRESETS.map((d) => {
+                const from = d.from();
+                const active = filters.dateFrom === from && filters.dateTo === today;
+                return (
+                  <button
+                    key={d.label}
+                    onClick={() => setFilters(active ? { dateFrom: '', dateTo: '' } : { dateFrom: from, dateTo: today })}
+                    className={`text-[11px] font-semibold px-2 py-1 rounded-md ${active ? 'bg-brand-600 text-white' : 'bg-surface-alt text-ink-soft'}`}
+                  >
+                    {d.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="label">Du</label>
+                <input type="date" className="input !py-1.5 text-sm" value={filters.dateFrom} max={filters.dateTo || undefined} onChange={(e) => setFilters({ dateFrom: e.target.value })} />
+              </div>
+              <div>
+                <label className="label">Au</label>
+                <input type="date" className="input !py-1.5 text-sm" value={filters.dateTo} min={filters.dateFrom || undefined} onChange={(e) => setFilters({ dateTo: e.target.value })} />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PersonSelect({ label, value, people, onChange }: { label: string; value: string; people: Person[]; onChange: (v: string) => void }) {
+  return (
+    <div>
+      <label className="label">{label}</label>
+      <select className="select !py-1.5 text-sm" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Tout le monde</option>
+        {/* keep a chosen person listed even before the options arrive */}
+        {value && !people.some((u) => String(u.id) === value) && <option value={value}>…</option>}
+        {people.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+      </select>
+    </div>
+  );
+}
+
+/** 2026-12-08 → 08/12/2026 */
+function fr(d: string) {
+  const [y, m, day] = d.split('-');
+  return `${day}/${m}/${y}`;
 }
 
 function Stat({ label, value }: { label: string; value: string }) {

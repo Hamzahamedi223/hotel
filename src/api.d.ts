@@ -51,6 +51,8 @@ interface HotelApi {
   };
   pannes: {
     list(opts?: any): Promise<any[]>;
+    /** People appearing on the visible tickets, for the list filters. */
+    filterOptions(): Promise<{ fixers: { id: number; full_name: string }[]; assigners: { id: number; full_name: string }[]; reporters: { id: number; full_name: string }[] }>;
     get(id: number): Promise<any>;
     create(actorId: number, input: any): Promise<any>;
     assign(actorId: number, id: number, input: any): Promise<any>;

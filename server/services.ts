@@ -56,6 +56,8 @@ const PANNE_SELECT = `SELECT p.*,
     e.name AS equipment_name, e.code AS equipment_code,
     ru.full_name AS reported_by_name,
     au.full_name AS assigned_to_name,
+    abu.full_name AS assigned_by_name,
+    rsu.full_name AS resolved_by_name,
     c.company AS contractor_name
   FROM pannes p
   LEFT JOIN rooms r ON r.id = p.room_id
@@ -66,6 +68,8 @@ const PANNE_SELECT = `SELECT p.*,
   LEFT JOIN equipment e ON e.id = p.equipment_id
   LEFT JOIN users ru ON ru.id = p.reported_by_user_id
   LEFT JOIN users au ON au.id = p.assigned_to
+  LEFT JOIN users abu ON abu.id = p.assigned_by
+  LEFT JOIN users rsu ON rsu.id = p.resolved_by
   LEFT JOIN contractors c ON c.id = p.contractor_id`;
 
 function withLocationLabel(row: any) {
@@ -164,8 +168,8 @@ export async function createPanne(input: PanneInput) {
       `INSERT INTO pannes
         (ticket_number, title, description, category, priority, guest_impact, location_type,
          room_id, area_id, building_id, equipment_id, reported_by_user_id, reported_by_role, department,
-         status, assigned_to, contractor_id, notes, assigned_at, problem_kind)
-       VALUES (?,?,?,?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?, ?,?)`,
+         status, assigned_to, contractor_id, notes, assigned_at, problem_kind, assigned_by)
+       VALUES (?,?,?,?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?, ?,?,?)`,
       [
         number, input.title, input.description ?? null, input.category, input.priority, input.guest_impact, input.location_type,
         input.room_id ?? null, input.area_id ?? null, input.building_id ?? null, input.equipment_id ?? null,
@@ -173,6 +177,7 @@ export async function createPanne(input: PanneInput) {
         status, input.assigned_to ?? null, input.contractor_id ?? null, input.notes ?? null,
         status === 'assigned' ? new Date().toISOString() : null,
         typeof input.problem_kind === 'string' && input.problem_kind ? input.problem_kind.slice(0, 30) : null,
+        status === 'assigned' ? input.user_id : null,
       ]
     );
     if (input.room_id && shouldTakeRoomOutOfService(input)) await setRoomStatus(input.room_id, 'maintenance');
@@ -193,8 +198,9 @@ export async function assignPanne(id: number, input: { assigned_to?: number | nu
     if (['resolved', 'closed', 'cancelled'].includes(p.status)) throw new Error('Ce ticket est déjà terminé.');
     const nextStatus = p.status === 'open' && (input.assigned_to || input.contractor_id) ? 'assigned' : p.status;
     const department: Department = validDepartment(input.department) ?? p.department;
-    await run("UPDATE pannes SET assigned_to = ?, contractor_id = ?, department = ?, status = ?, assigned_at = COALESCE(assigned_at, now_txt()), updated_at = now_txt() WHERE id = ?", [
-      input.assigned_to ?? null, input.contractor_id ?? null, department, nextStatus, id,
+    const assigner = input.assigned_to || input.contractor_id ? actorId : null;
+    await run("UPDATE pannes SET assigned_to = ?, contractor_id = ?, department = ?, status = ?, assigned_by = ?, assigned_at = COALESCE(assigned_at, now_txt()), updated_at = now_txt() WHERE id = ?", [
+      input.assigned_to ?? null, input.contractor_id ?? null, department, nextStatus, assigner, id,
     ]);
     if (department !== p.department) {
       await addPanneComment(id, actorId, `Ticket transféré au service ${DEPARTMENT_LABELS[department]}.`);
@@ -220,7 +226,8 @@ export async function setPanneStatus(id: number, next: PanneStatus, actorId: num
     const sets = ['status = ?', "updated_at = now_txt()"];
     const params: any[] = [next];
     if (next === 'resolved') {
-      sets.push('resolved_at = now_txt()');
+      sets.push('resolved_at = now_txt()', 'resolved_by = ?');
+      params.push(actorId);
     }
     if (next === 'closed') {
       sets.push('closed_at = now_txt()');
@@ -233,8 +240,8 @@ export async function setPanneStatus(id: number, next: PanneStatus, actorId: num
     if (next === 'in_repair' && !p.assigned_to) {
       const actor = await get<{ role: string }>('SELECT role FROM users WHERE id = ?', [actorId]);
       if (actor && ['technician', 'it'].includes(actor.role)) {
-        sets.push('assigned_to = ?', 'assigned_at = now_txt()');
-        params.push(actorId);
+        sets.push('assigned_to = ?', 'assigned_by = ?', 'assigned_at = now_txt()');
+        params.push(actorId, actorId);
       }
     }
     await run(`UPDATE pannes SET ${sets.join(', ')} WHERE id = ?`, [...params, id]);
@@ -615,10 +622,64 @@ export async function dashboardSummary(actor: Actor) {
     scope.params
   );
 
+  // open with nobody on it, and open for more than 48 hours
+  const unassignedOpen = (await get<{ c: number }>(
+    `SELECT COUNT(*) c FROM pannes p WHERE p.assigned_to IS NULL AND p.contractor_id IS NULL AND ${OPEN_IN} AND ${scope.sql}`,
+    [...OPEN_PANNE_STATUSES, ...scope.params]
+  ))!.c;
+  const staleOpen = (await get<{ c: number }>(
+    `SELECT COUNT(*) c FROM pannes p WHERE hours_between(p.created_at, now_txt()) > 48 AND ${OPEN_IN} AND ${scope.sql}`,
+    [...OPEN_PANNE_STATUSES, ...scope.params]
+  ))!.c;
+  const resolution = await get<{ n: number; avg_hours: number | null }>(
+    `SELECT COUNT(*) n, AVG(hours_between(p.created_at, p.resolved_at)) avg_hours FROM pannes p
+     WHERE p.resolved_at IS NOT NULL AND substr(p.resolved_at, 1, 10) >= today_txt(interval '-29 days') AND ${scope.sql}`,
+    scope.params
+  );
+
+  // last 14 days: tickets reported vs resolved, per day (UTC days, like the rest of the dashboard)
+  const createdByDay = await all<{ d: string; c: number }>(
+    `SELECT substr(p.created_at, 1, 10) d, COUNT(*) c FROM pannes p WHERE substr(p.created_at, 1, 10) >= today_txt(interval '-13 days') AND ${scope.sql} GROUP BY 1`,
+    scope.params
+  );
+  const resolvedByDay = await all<{ d: string; c: number }>(
+    `SELECT substr(p.resolved_at, 1, 10) d, COUNT(*) c FROM pannes p WHERE p.resolved_at IS NOT NULL AND substr(p.resolved_at, 1, 10) >= today_txt(interval '-13 days') AND ${scope.sql} GROUP BY 1`,
+    scope.params
+  );
+  const today = (await get<{ d: string }>('SELECT today_txt() d'))!.d;
+  const trend = Array.from({ length: 14 }, (_, i) => {
+    const day = new Date(today + 'T00:00:00Z');
+    day.setUTCDate(day.getUTCDate() - (13 - i));
+    const d = day.toISOString().slice(0, 10);
+    return { day: d, created: createdByDay.find((r) => r.d === d)?.c ?? 0, resolved: resolvedByDay.find((r) => r.d === d)?.c ?? 0 };
+  });
+
+  // per person: what they hold now, what they fixed in the last 30 days, and how fast
+  const byTechnician = await all<any>(
+    `SELECT u.id, u.full_name, u.role,
+       SUM(CASE WHEN p.assigned_to = u.id AND ${OPEN_IN} THEN 1 ELSE 0 END) open_count,
+       SUM(CASE WHEN COALESCE(p.resolved_by, p.assigned_to) = u.id AND p.resolved_at IS NOT NULL AND substr(p.resolved_at, 1, 10) >= today_txt(interval '-29 days') THEN 1 ELSE 0 END) resolved_30,
+       AVG(CASE WHEN COALESCE(p.resolved_by, p.assigned_to) = u.id AND p.resolved_at IS NOT NULL AND substr(p.resolved_at, 1, 10) >= today_txt(interval '-29 days') THEN hours_between(p.created_at, p.resolved_at) END) avg_hours
+     FROM users u JOIN pannes p ON (p.assigned_to = u.id OR p.resolved_by = u.id)
+     WHERE u.role IN ('technician','it') AND ${scope.sql}
+     GROUP BY u.id, u.full_name, u.role
+     HAVING SUM(CASE WHEN p.assigned_to = u.id AND ${OPEN_IN} THEN 1 ELSE 0 END) > 0
+         OR SUM(CASE WHEN COALESCE(p.resolved_by, p.assigned_to) = u.id AND p.resolved_at IS NOT NULL AND substr(p.resolved_at, 1, 10) >= today_txt(interval '-29 days') THEN 1 ELSE 0 END) > 0
+     ORDER BY open_count DESC, resolved_30 DESC, u.full_name`,
+    [...OPEN_PANNE_STATUSES, ...scope.params, ...OPEN_PANNE_STATUSES]
+  );
+
+  const openByCategory = await all<{ category: string; c: number }>(
+    `SELECT p.category, COUNT(*) c FROM pannes p WHERE ${OPEN_IN} AND ${scope.sql} GROUP BY p.category ORDER BY c DESC`,
+    [...OPEN_PANNE_STATUSES, ...scope.params]
+  );
+
   return {
     statusMap, openCount, criticalOpen, highOpen, resolvedToday, inProgress,
     roomsWithProblems, roomsOutOfService, overdueMaintenance, dueSoonMaintenance,
     recentTickets, recurring,
+    unassignedOpen, staleOpen, resolved30: resolution?.n ?? 0, avgResolutionHours30: resolution?.avg_hours ?? null,
+    trend, byTechnician, openByCategory,
   };
 }
 

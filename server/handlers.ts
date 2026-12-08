@@ -383,16 +383,25 @@ export function registerHandlers() {
 
   /* ---------- PANNES (LIVRE DE PANNE) ---------- */
   const PANNE_LIST_SELECT = `SELECT p.*, r.room_number, b1.name AS room_building_name, a.name AS area_name, b3.name AS building_name,
-      e.name AS equipment_name, au.full_name AS assigned_to_name, c.company AS contractor_name
+      e.name AS equipment_name, au.full_name AS assigned_to_name, c.company AS contractor_name,
+      rsu.full_name AS resolved_by_name
     FROM pannes p
     LEFT JOIN rooms r ON r.id = p.room_id LEFT JOIN buildings b1 ON b1.id = r.building_id
     LEFT JOIN areas a ON a.id = p.area_id
     LEFT JOIN buildings b3 ON b3.id = p.building_id
     LEFT JOIN equipment e ON e.id = p.equipment_id
     LEFT JOIN users au ON au.id = p.assigned_to
+    LEFT JOIN users rsu ON rsu.id = p.resolved_by
     LEFT JOIN contractors c ON c.id = p.contractor_id`;
 
-  ipcMain.handle('pannes:list', async (ctx, opts: { status?: string; scope?: string; priority?: string; category?: string; assignedTo?: number; query?: string } = {}) => {
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  ipcMain.handle('pannes:list', async (ctx, opts: {
+    status?: string; scope?: string; priority?: string; category?: string; department?: string; assignedTo?: number; query?: string;
+    /** who repaired it: the assignee, or whoever marked it resolved */
+    fixedBy?: number; assignedBy?: number; reportedBy?: number; unassigned?: boolean;
+    /** YYYY-MM-DD, inclusive, on the creation date (or the resolution date with dateField 'resolved') */
+    dateFrom?: string; dateTo?: string; dateField?: 'created' | 'resolved';
+  } = {}) => {
     const visible = panneScope(await actorOf(ctx.actorId));
     const clauses: string[] = [visible.sql];
     const params: any[] = [...visible.params];
@@ -401,7 +410,15 @@ export function registerHandlers() {
     if (opts.scope === 'open') { clauses.push(`p.status IN (${OPEN_PANNE_STATUSES.map(() => '?').join(',')})`); params.push(...OPEN_PANNE_STATUSES); }
     if (opts.priority) { clauses.push('p.priority = ?'); params.push(opts.priority); }
     if (opts.category) { clauses.push('p.category = ?'); params.push(opts.category); }
+    if (opts.department) { clauses.push('p.department = ?'); params.push(opts.department); }
     if (opts.assignedTo) { clauses.push('p.assigned_to = ?'); params.push(opts.assignedTo); }
+    if (opts.fixedBy) { clauses.push('(p.assigned_to = ? OR p.resolved_by = ?)'); params.push(Number(opts.fixedBy), Number(opts.fixedBy)); }
+    if (opts.assignedBy) { clauses.push('p.assigned_by = ?'); params.push(Number(opts.assignedBy)); }
+    if (opts.reportedBy) { clauses.push('p.reported_by_user_id = ?'); params.push(Number(opts.reportedBy)); }
+    if (opts.unassigned) { clauses.push('p.assigned_to IS NULL AND p.contractor_id IS NULL'); }
+    const dateCol = opts.dateField === 'resolved' ? 'p.resolved_at' : 'p.created_at';
+    if (opts.dateFrom && DAY.test(opts.dateFrom)) { clauses.push(`substr(${dateCol}, 1, 10) >= ?`); params.push(opts.dateFrom); }
+    if (opts.dateTo && DAY.test(opts.dateTo)) { clauses.push(`substr(${dateCol}, 1, 10) <= ?`); params.push(opts.dateTo); }
     if (opts.query) {
       clauses.push('(p.ticket_number ILIKE ? OR p.title ILIKE ? OR r.room_number ILIKE ?)');
       const q = `%${opts.query}%`;
@@ -412,6 +429,21 @@ export function registerHandlers() {
       `${PANNE_LIST_SELECT} ${where} ORDER BY CASE p.priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, p.created_at DESC LIMIT 400`,
       params
     );
+  });
+  /** The people who appear on the tickets this user can see, for the list's filters. */
+  ipcMain.handle('pannes:filterOptions', async (ctx) => {
+    const visible = panneScope(await actorOf(ctx.actorId));
+    const people = (col: string) =>
+      all<{ id: number; full_name: string }>(
+        `SELECT DISTINCT u.id, u.full_name FROM pannes p JOIN users u ON u.id = ${col} WHERE ${visible.sql} ORDER BY u.full_name`,
+        visible.params
+      );
+    const assignees = await people('p.assigned_to');
+    const resolvers = await people('p.resolved_by');
+    const assigners = await people('p.assigned_by');
+    const reporters = await people('p.reported_by_user_id');
+    const fixers = [...new Map([...assignees, ...resolvers].map((u) => [u.id, u])).values()].sort((a, b) => a.full_name.localeCompare(b.full_name));
+    return { fixers, assigners, reporters };
   });
   ipcMain.handle('pannes:get', async (ctx, id: number) => {
     await visiblePanne(await actorOf(ctx.actorId), id);

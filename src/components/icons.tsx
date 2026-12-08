@@ -98,6 +98,7 @@ export const IconCheckCircle = (p: IconProps) => (<svg {...base(p)}><circle cx="
 export const IconX = (p: IconProps) => (<svg {...base(p)}><path d="M5 5l14 14M19 5L5 19" /></svg>);
 export const IconXCircle = (p: IconProps) => (<svg {...base(p)}><circle cx="12" cy="12" r="9" /><path d="M9 9l6 6M15 9l-6 6" /></svg>);
 export const IconChevronDown = (p: IconProps) => (<svg {...base(p)}><path d="M6 9l6 6 6-6" /></svg>);
+export const IconFilter = (p: IconProps) => (<svg {...base(p)}><path d="M4 5h16l-6 7.5V19l-4-2v-4.5L4 5Z" /></svg>);
 export const IconChevronRight = (p: IconProps) => (<svg {...base(p)}><path d="M9 6l6 6-6 6" /></svg>);
 export const IconChevronLeft = (p: IconProps) => (<svg {...base(p)}><path d="M15 6l-6 6 6 6" /></svg>);
 export const IconArrowLeft = (p: IconProps) => (<svg {...base(p)}><path d="M19 12H5M5 12l6-6M5 12l6 6" /></svg>);

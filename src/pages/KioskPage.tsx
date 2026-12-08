@@ -5,7 +5,9 @@ import { hasPermission, type GuestProblem } from '../../shared/types';
 import {
   IconSnowflake, IconDroplet, IconPlunger, IconZap, IconTv, IconWifi, IconKey, IconSparkles, IconHelpCircle,
   IconArrowLeft, IconArrowRight, IconBackspace, IconCamera, IconCheckCircle, IconX, IconMapPin, IconBed, IconAlertCircle,
+  IconChevronDown,
 } from '../components/icons';
+import Flag from '../components/Flag';
 
 /**
  * "Borne client": the guest-facing screen on a tablet at the front desk.
@@ -276,13 +278,13 @@ export default function KioskPage({ onExit }: { onExit: () => void }) {
   return (
     <div dir={rtl ? 'rtl' : 'ltr'} className="h-[100dvh] flex flex-col bg-canvas text-ink select-none overflow-hidden">
       {/* top bar */}
-      <header className="shrink-0 flex items-center justify-between gap-4 px-5 md:px-8 py-4 border-b border-line bg-surface">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0">
-            <IconBed size={22} />
+      <header className="shrink-0 flex items-center justify-between gap-3 px-3 sm:px-5 md:px-8 py-3 sm:py-4 border-b border-line bg-surface">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0">
+            <IconBed size={20} />
           </div>
           <div className="min-w-0">
-            <div className="text-lg font-bold truncate">{info?.hotel_name || ' '}</div>
+            <div className="text-base sm:text-lg font-bold truncate">{info?.hotel_name || ' '}</div>
             {stepIndex > 0 && (
               <div className="text-sm text-ink-faint">
                 {t.step} {stepIndex} {t.of} 3
@@ -290,19 +292,7 @@ export default function KioskPage({ onExit }: { onExit: () => void }) {
             )}
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          {LANGS.map((l) => (
-            <button
-              key={l.key}
-              onClick={() => setLang(l.key)}
-              className={`px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
-                lang === l.key ? 'bg-brand-600 text-white' : 'text-ink-soft hover:bg-surface-alt'
-              }`}
-            >
-              {l.label}
-            </button>
-          ))}
-        </div>
+        <LangPicker lang={lang} onChange={setLang} />
       </header>
 
       {stepIndex > 0 && (
@@ -542,6 +532,81 @@ function Keypad({ value, onChange }: { value: string; onChange: (v: string) => v
           </button>
         )
       )}
+    </div>
+  );
+}
+
+/**
+ * Phone: one flag that opens a small menu. Tablet: a row of flags.
+ * Large screens: flag and language name.
+ */
+function LangPicker({ lang, onChange }: { lang: Lang; onChange: (l: Lang) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [open]);
+  const current = LANGS.find((l) => l.key === lang)!;
+
+  return (
+    <div className="shrink-0">
+      {/* phone */}
+      <div ref={ref} className="relative sm:hidden">
+        <button
+          onClick={() => setOpen((v) => !v)}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={current.label}
+          className="flex items-center gap-1 rounded-xl border border-line px-2 py-2 hover:bg-surface-alt"
+        >
+          <Flag code={lang} />
+          <IconChevronDown size={14} className={`text-ink-faint transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {open && (
+          <div role="menu" className="absolute top-full end-0 mt-1.5 w-44 card shadow-float p-1.5 z-50">
+            {LANGS.map((l) => (
+              <button
+                key={l.key}
+                role="menuitem"
+                onClick={() => {
+                  onChange(l.key);
+                  setOpen(false);
+                }}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2.5 rounded-lg text-sm font-semibold ${
+                  lang === l.key ? 'bg-brand-600 text-white' : 'text-ink-soft hover:bg-surface-alt'
+                }`}
+              >
+                <Flag code={l.key} />
+                {l.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* tablet and up */}
+      <div className="hidden sm:flex items-center gap-1.5">
+        {LANGS.map((l) => (
+          <button
+            key={l.key}
+            onClick={() => onChange(l.key)}
+            title={l.label}
+            aria-label={l.label}
+            aria-pressed={lang === l.key}
+            className={`flex items-center gap-2 px-2.5 lg:px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+              lang === l.key ? 'bg-brand-600 text-white' : 'text-ink-soft hover:bg-surface-alt'
+            }`}
+          >
+            <Flag code={l.key} />
+            <span className="hidden lg:inline">{l.label}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

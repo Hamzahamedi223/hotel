@@ -184,6 +184,8 @@ CREATE TABLE IF NOT EXISTS pannes (
   status TEXT NOT NULL DEFAULT 'open'
     CHECK(status IN ('open','assigned','diagnosis','waiting_parts','in_repair','testing','need_info','escalated','resolved','closed','cancelled')),
   assigned_to INTEGER REFERENCES users(id),
+  assigned_by INTEGER REFERENCES users(id),
+  resolved_by INTEGER REFERENCES users(id),
   contractor_id INTEGER REFERENCES contractors(id),
   diagnosis TEXT,
   cause TEXT,
@@ -221,6 +223,24 @@ BEGIN
     ALTER TABLE pannes DROP CONSTRAINT IF EXISTS pannes_category_check;
     ALTER TABLE pannes ADD CONSTRAINT pannes_category_check
       CHECK(category IN ('electrical','ac','plumbing','heating','room_equipment','building','housekeeping','network','computer','telephony','tv_system','other'));
+  END IF;
+END $$;
+-- Who assigned the ticket and who marked it resolved, for the ticket-list filters.
+-- Older tickets are filled in once from their history (audit log and thread).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'pannes' AND column_name = 'assigned_by') THEN
+    ALTER TABLE pannes ADD COLUMN assigned_by INTEGER REFERENCES users(id);
+    UPDATE pannes p SET assigned_by = COALESCE(
+      (SELECT l.user_id FROM audit_logs l WHERE l.action = 'panne.assign' AND l.entity_type = 'panne' AND l.entity_id = p.id ORDER BY l.id DESC LIMIT 1),
+      (SELECT c.user_id FROM panne_comments c WHERE c.panne_id = p.id AND c.status = 'in_repair' AND c.user_id = p.assigned_to ORDER BY c.id LIMIT 1),
+      p.reported_by_user_id)
+    WHERE p.assigned_to IS NOT NULL OR p.contractor_id IS NOT NULL;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'pannes' AND column_name = 'resolved_by') THEN
+    ALTER TABLE pannes ADD COLUMN resolved_by INTEGER REFERENCES users(id);
+    UPDATE pannes p SET resolved_by = (SELECT c.user_id FROM panne_comments c WHERE c.panne_id = p.id AND c.status = 'resolved' ORDER BY c.id DESC LIMIT 1)
+    WHERE p.resolved_at IS NOT NULL;
   END IF;
 END $$;
 
