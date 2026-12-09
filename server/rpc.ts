@@ -4,9 +4,11 @@ import { handlers, registerHandlers } from './handlers.js';
 import { issueToken, verifyToken, verifyKioskToken, verifyUploadToken } from './auth.js';
 import { registerKioskHandlers, kioskOwnerAllowed, kioskVersion } from './kiosk.js';
 import { gatewayHandlers, isGatewaySecret } from './whatsapp.js';
+import { registerInspectionHandlers } from './inspections.js';
 
 registerHandlers();
 registerKioskHandlers();
+registerInspectionHandlers(handlers);
 
 /** Called with a kiosk token (the guest tablet), never a staff session. */
 const KIOSK_ONLY = new Set(['kiosk:info', 'kiosk:report', 'kiosk:uploadLink', 'kiosk:uploads', 'kiosk:removeUpload']);

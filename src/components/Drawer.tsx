@@ -12,6 +12,7 @@ import {
   IconSettings,
   IconX,
   IconTablet,
+  IconBed,
 } from './icons';
 import { hasPermission } from '../../shared/types';
 import { useSimpleMode } from '../lib/mode';
@@ -23,6 +24,7 @@ export type View =
   | 'hotel'
   | 'equipment'
   | 'maintenance'
+  | 'inspections'
   | 'inventory'
   | 'contractors'
   | 'reports'
@@ -54,6 +56,7 @@ const GROUPS: { title: string; items: { key: View; label: string; icon: (p: any)
   {
     title: 'Maintenance',
     items: [
+      { key: 'inspections', label: 'Entretien des chambres', icon: IconBed, perm: 'inspection.manage' },
       { key: 'maintenance', label: 'Maintenance préventive', icon: IconCalendar, perm: 'maintenance.manage' },
       { key: 'inventory', label: 'Stock & pièces', icon: IconBox, perm: 'inventory.manage' },
       { key: 'contractors', label: 'Prestataires', icon: IconTruck, perm: 'contractor.manage' },

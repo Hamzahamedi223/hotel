@@ -134,3 +134,12 @@ select {
   }
   .nav-item-active { @apply nav-item bg-brand-600 text-white hover:bg-brand-600 hover:text-white; }
 }
+
+/* ---------- Printing an inspection report (Entretien des chambres) ---------- */
+@media print {
+  @page { margin: 14mm; }
+  html, body, #root { height: auto !important; overflow: visible !important; background: #fff !important; }
+  .no-print { display: none !important; }
+  .print-plain { overflow: visible !important; height: auto !important; display: block !important; }
+  .card { box-shadow: none !important; break-inside: avoid; }
+}

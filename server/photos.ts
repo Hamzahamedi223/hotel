@@ -58,6 +58,12 @@ export async function storePhoto(dataUrl: string): Promise<string> {
   return `${cfg.url}/storage/v1/object/public/${PHOTO_BUCKET}/${name}`;
 }
 
+/** True for a URL that storePhoto produced (our public photo bucket), so a client can't attach any other link. */
+export function isStoredPhotoUrl(p: unknown): boolean {
+  const cfg = storageConfig();
+  return !!cfg && typeof p === 'string' && p.startsWith(`${cfg.url}/storage/v1/object/public/${PHOTO_BUCKET}/`) && !p.includes('..');
+}
+
 /** The image bytes behind a panne_photos.file_path (storage URL or data URL), or null if unreadable. */
 export async function readPhoto(filePath: string): Promise<Buffer | null> {
   try {

@@ -16,16 +16,17 @@ import ArchivesPage from './pages/ArchivesPage';
 import SettingsPage from './pages/SettingsPage';
 import KioskPage from './pages/KioskPage';
 import SimpleStaffApp from './pages/SimpleStaffApp';
+import InspectionsPage from './pages/inspections/InspectionsPage';
 import Modal from './components/Modal';
 import ChangePasswordModal from './components/ChangePasswordModal';
 import { useToast, ToastHost } from './components/Toast';
 import { loadKioskToken, saveKioskToken } from './lib/api';
 import Drawer, { ADVANCED_VIEWS, type View } from './components/Drawer';
 import { useSimpleMode } from './lib/mode';
-import { IconClipboardList, IconMenu, IconSun, IconMoon, IconLogOut, IconArrowLeft, IconLayoutDashboard, IconWrench, IconKey } from './components/icons';
+import { IconClipboardList, IconMenu, IconSun, IconMoon, IconLogOut, IconArrowLeft, IconLayoutDashboard, IconWrench, IconKey, IconBed } from './components/icons';
 import { applyTheme, getPreferredTheme, type Theme } from './lib/theme';
 import { startLiveSync, stopLiveSync, useLiveTick } from './lib/live';
-import { ROLE_LABELS } from '../shared/types';
+import { ROLE_LABELS, hasPermission } from '../shared/types';
 
 /** Floor staff: big-button phone screen (src/pages/SimpleStaffApp.tsx) instead of the full app. */
 const SIMPLE_ROLES: string[] = ['housekeeping', 'technician', 'it'];
@@ -36,6 +37,7 @@ const TITLES: Record<View, string> = {
   hotel: 'Bâtiments & chambres',
   equipment: 'Équipements',
   maintenance: 'Maintenance préventive',
+  inspections: 'Entretien des chambres',
   inventory: 'Stock & pièces',
   contractors: 'Prestataires',
   reports: 'Rapports',
@@ -131,15 +133,18 @@ export default function App() {
   const isHome = view === 'pannes';
 
   return (
-    <div className="h-[100dvh] flex flex-col bg-canvas text-ink">
-      <div className="flex-1 min-h-0 flex flex-col md:flex-row">
-        <aside className="order-last md:order-none shrink-0 bg-surface border-t md:border-t-0 md:border-r border-line flex md:flex-col items-center justify-around md:justify-start px-2 md:px-0 py-1.5 md:py-3 pb-[max(0.375rem,env(safe-area-inset-bottom))] md:w-16 gap-1.5 z-30">
+    <div className="h-[100dvh] flex flex-col bg-canvas text-ink print-plain">
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row print-plain">
+        <aside className="no-print order-last md:order-none shrink-0 bg-surface border-t md:border-t-0 md:border-r border-line flex md:flex-col items-center justify-around md:justify-start px-2 md:px-0 py-1.5 md:py-3 pb-[max(0.375rem,env(safe-area-inset-bottom))] md:w-16 gap-1.5 z-30">
           <div className="hidden md:flex w-9 h-9 rounded-lg bg-brand-600 text-white items-center justify-center mb-2 select-none">
             <IconWrench size={18} />
           </div>
           <RailButton active={isHome} onClick={() => setView('pannes')} icon={IconClipboardList} label="Livre de panne" />
           <RailButton active={view === 'dashboard'} onClick={() => setView('dashboard')} icon={IconLayoutDashboard} label="Tableau de bord" />
-          <RailButton active={!isHome && view !== 'dashboard'} onClick={() => setDrawerOpen(true)} icon={IconMenu} label="Menu" />
+          {hasPermission(user.role, 'inspection.manage') && (
+            <RailButton active={view === 'inspections'} onClick={() => setView('inspections')} icon={IconBed} label="Entretien des chambres" />
+          )}
+          <RailButton active={!isHome && view !== 'dashboard' && view !== 'inspections'} onClick={() => setDrawerOpen(true)} icon={IconMenu} label="Menu" />
           <div className="hidden md:block flex-1" />
           <RailButton onClick={toggleTheme} icon={theme === 'dark' ? IconSun : IconMoon} label={theme === 'dark' ? 'Mode clair' : 'Mode sombre'} />
           <div className="relative" onClick={(e) => e.stopPropagation()}>
@@ -173,9 +178,9 @@ export default function App() {
           </div>
         </aside>
 
-        <main className="flex-1 min-w-0 overflow-hidden flex flex-col">
+        <main className="flex-1 min-w-0 overflow-hidden flex flex-col print-plain">
           {!isHome && (
-            <div className="h-14 shrink-0 border-b border-line bg-surface flex items-center gap-3 px-3 md:px-5">
+            <div className="no-print h-14 shrink-0 border-b border-line bg-surface flex items-center gap-3 px-3 md:px-5">
               <button onClick={() => setView('pannes')} className="btn-ghost btn-sm !px-2.5">
                 <IconArrowLeft size={16} />
                 <span className="hidden sm:inline">Livre de panne</span>
@@ -184,12 +189,13 @@ export default function App() {
               <h1 className="text-sm font-bold tracking-tight truncate">{TITLES[view]}</h1>
             </div>
           )}
-          <div className="flex-1 overflow-hidden">
+          <div className="flex-1 overflow-hidden print-plain">
             {view === 'pannes' && <PannesPage onOpenMenu={() => setDrawerOpen(true)} onNavigate={go} />}
             {view === 'dashboard' && <DashboardPage onNavigate={go} />}
             {view === 'hotel' && <HotelPage />}
             {view === 'equipment' && <EquipmentPage />}
             {view === 'maintenance' && <MaintenancePage />}
+            {view === 'inspections' && hasPermission(user.role, 'inspection.manage') && <InspectionsPage />}
             {view === 'inventory' && <InventoryPage />}
             {view === 'contractors' && <ContractorsPage />}
             {view === 'reports' && <ReportsPage />}

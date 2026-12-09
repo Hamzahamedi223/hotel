@@ -256,6 +256,8 @@ export function registerHandlers() {
     await requireRole(actorId, 'room.manage');
     const refs = (await get<{ c: number }>('SELECT COUNT(*) c FROM pannes WHERE room_id = ?', [id]))!.c;
     if (refs > 0) throw new Error(`Impossible de supprimer : ${refs} ticket(s) rattaché(s) à cette chambre.`);
+    const inspections = (await get<{ c: number }>('SELECT COUNT(*) c FROM insp_reports WHERE room_id = ?', [id]))!.c;
+    if (inspections > 0) throw new Error(`Impossible de supprimer : ${inspections} rapport(s) d'inspection pour cette chambre.`);
     await run('DELETE FROM rooms WHERE id = ?', [id]);
     await audit(actorId, 'room.delete', 'room', id);
   });

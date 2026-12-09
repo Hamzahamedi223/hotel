@@ -318,6 +318,8 @@ export const PERMISSIONS: Record<string, UserRole[]> = {
   'settings.manage': ['admin'],
   /** Turn a tablet into the guest kiosk (Borne client) at the front desk. */
   'kiosk.setup': ['admin', 'reception'],
+  /** Preventive room inspections (Entretien des chambres): reports, defects, checklist. The maintenance chief only. */
+  'inspection.manage': ['manager'],
 };
 
 export function hasPermission(role: UserRole, permission: keyof typeof PERMISSIONS): boolean {
