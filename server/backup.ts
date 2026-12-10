@@ -5,7 +5,7 @@ export const TABLE_ORDER = [
   'users', 'settings', 'buildings', 'rooms', 'areas', 'equipment', 'contractors', 'suppliers',
   'inventory_parts', 'purchase_orders', 'purchase_order_lines', 'pannes', 'panne_interventions',
   'panne_parts', 'panne_photos', 'panne_comments', 'inventory_movements', 'maintenance_schedules',
-  'maintenance_completions', 'shift_handovers', 'archives', 'insp_checklist', 'insp_reports', 'insp_items',
+  'maintenance_completions', 'shift_handovers', 'archives', 'insp_checklist', 'insp_templates', 'insp_template_items', 'insp_equipment', 'insp_reports', 'insp_items',
   'insp_photos', 'audit_logs',
 ];
 

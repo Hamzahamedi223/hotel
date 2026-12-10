@@ -48,15 +48,15 @@ export interface RoomState {
 }
 
 /** One state per room, worst first: urgent repairs, repairs, never inspected, inspection overdue, up to date. */
-export function roomState(r: Pick<InspRoomSummary, 'urgent_issues' | 'open_issues' | 'last_report_at'>, intervalDays: number): RoomState {
+export function roomState(r: Pick<InspRoomSummary, 'urgent_issues' | 'open_issues' | 'last_report_at'>, intervalDays: number, kind: 'room' | 'eq' = 'room'): RoomState {
   if (r.urgent_issues > 0)
     return { key: 'urgent', label: `${r.open_issues} à réparer · urgent`, tile: 'border-red-500/50 bg-red-500/[0.07]', badge: 'badge-danger', dot: 'bg-red-500' };
   if (r.open_issues > 0)
     return { key: 'issues', label: `${r.open_issues} à réparer`, tile: 'border-amber-500/50 bg-amber-500/[0.07]', badge: 'badge-warn', dot: 'bg-amber-500' };
   const d = daysSince(r.last_report_at);
-  if (d == null) return { key: 'never', label: 'Jamais inspectée', tile: 'border-line border-dashed', badge: 'badge-neutral', dot: 'bg-ink-faint' };
+  if (d == null) return { key: 'never', label: kind === 'room' ? 'Jamais inspectée' : 'Jamais contrôlé', tile: 'border-line border-dashed', badge: 'badge-neutral', dot: 'bg-ink-faint' };
   if (d > intervalDays)
-    return { key: 'late', label: 'Inspection en retard', tile: 'border-orange-400/60', badge: 'badge-warn', dot: 'bg-orange-400' };
+    return { key: 'late', label: kind === 'room' ? 'Inspection en retard' : 'Contrôle en retard', tile: 'border-orange-400/60', badge: 'badge-warn', dot: 'bg-orange-400' };
   return { key: 'ok', label: 'À jour', tile: 'border-emerald-500/40 bg-emerald-500/[0.05]', badge: 'badge-success', dot: 'bg-emerald-500' };
 }
 

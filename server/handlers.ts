@@ -327,6 +327,8 @@ export function registerHandlers() {
     await requireRole(actorId, 'equipment.manage');
     const refs = (await get<{ c: number }>('SELECT COUNT(*) c FROM pannes WHERE equipment_id = ?', [id]))!.c;
     if (refs > 0) throw new Error(`Impossible de supprimer : ${refs} ticket(s) rattaché(s). Passez-le en « Hors service » à la place.`);
+    const inspections = (await get<{ c: number }>('SELECT COUNT(*) c FROM insp_reports WHERE equipment_id = ?', [id]))!.c;
+    if (inspections > 0) throw new Error(`Impossible de supprimer : ${inspections} rapport(s) d'inspection pour cet équipement.`);
     return transaction(async () => {
       await run('DELETE FROM maintenance_schedules WHERE equipment_id = ?', [id]);
       await run('DELETE FROM equipment WHERE id = ?', [id]);

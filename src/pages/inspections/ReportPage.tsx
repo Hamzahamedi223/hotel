@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { insp, useInspSettings } from './api';
 import { go, type Notify } from './nav';
 import type { ReportItem } from '../../../shared/inspections';
+import { targetLabel, targetPath } from '../../../shared/inspections';
 import Modal from '../../components/Modal';
 import { PageHeader, PhotoStrip, ResultBadge, useLoad, Loading, ErrorBox, dateTime } from './ui';
 import { IconPrinter, IconTrash, IconAlertTriangle, IconWrench, IconCheckCircle } from '../../components/icons';
@@ -27,7 +28,7 @@ export default function ReportPage({ reportId, notify }: { reportId: number; not
     try {
       await insp.remove(reportId);
       notify('Rapport supprimé.', 'info');
-      go(`room/${r!.room_id}`);
+      go(targetPath(r!));
     } catch (e: any) {
       notify(e.message, 'error');
     }
@@ -36,11 +37,11 @@ export default function ReportPage({ reportId, notify }: { reportId: number; not
   return (
     <>
       <div className="hidden print:block mb-4 text-sm">
-        <b>{settings.hotel_name}</b> — Entretien préventif des chambres
+        <b>{settings.hotel_name}</b> — {r.room_id != null ? 'Entretien préventif des chambres' : 'Entretien préventif des équipements'}
       </div>
       <PageHeader
-        back={() => go(`room/${r.room_id}`)}
-        title={`Rapport n° ${r.id} — Chambre ${r.room_number}`}
+        back={() => go(targetPath(r))}
+        title={`Rapport n° ${r.id} — ${targetLabel(r)}`}
         subtitle={
           <>
             {dateTime(r.created_at)} · {r.technician_name}
@@ -112,7 +113,7 @@ export default function ReportPage({ reportId, notify }: { reportId: number; not
           }
         >
           <p className="text-sm text-ink-soft">
-            Le rapport, ses photos et ses points à réparer disparaîtront de l’historique de la chambre {r.room_number}.
+            Le rapport, ses photos et ses points à réparer disparaîtront de l’historique — {targetLabel(r)}.
             Les points d’anciens rapports que celui-ci avait clôturés redeviennent « à réparer ».
           </p>
         </Modal>

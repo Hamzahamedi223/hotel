@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type {
   ChecklistItem, InspRoom, InspRoomSummary, InspSettings, InspStats, Issue, NewReport, ReportDetail, ReportSummary,
+  InspEquipment, InspEquipmentSummary, InspTemplate, InspZone,
 } from '../../../shared/inspections';
 
 /** Typed calls to the inspections:* API (server/inspections.ts). */
@@ -22,6 +23,17 @@ export const insp = {
   resolve: (id: number, note: string): Promise<void> => rpc().resolve(id, note),
   reopen: (id: number): Promise<void> => rpc().reopen(id),
   stats: (): Promise<InspStats> => rpc().stats(),
+
+  equipmentList: (): Promise<InspEquipmentSummary[]> => rpc().equipmentList(),
+  equipment: (id: number): Promise<{ equipment: InspEquipment; reports: ReportSummary[]; issues: Issue[] }> => rpc().equipment(id),
+  equipmentChecklist: (id: number): Promise<ChecklistItem[]> => rpc().equipmentChecklist(id),
+  saveEquipment: (e: Partial<InspEquipment>): Promise<{ id: number }> => rpc().saveEquipment(e),
+  unfollowEquipment: (id: number): Promise<void> => rpc().unfollowEquipment(id),
+  zones: (): Promise<{ zones: InspZone[]; buildings: { id: number; name: string }[] }> => rpc().zones(),
+  saveZone: (z: { id?: number; name: string; building_id: number | null }): Promise<{ id: number }> => rpc().saveZone(z),
+  templates: (): Promise<InspTemplate[]> => rpc().templates(),
+  saveTemplate: (t: { id?: number; name: string; interval_days: number; items: { category: string; label: string }[] }): Promise<{ id: number }> => rpc().saveTemplate(t),
+  deleteTemplate: (id: number): Promise<void> => rpc().deleteTemplate(id),
 };
 
 /** The inspection interval and hotel name, loaded once when the module opens. */

@@ -30,24 +30,40 @@ interface Draft {
   photos: string[];
 }
 
-const draftKey = (roomId: number) => `cph.insp-draft-${roomId}`;
+/** A report is about a room or a followed piece of equipment. */
+export interface FormTarget {
+  kind: 'room' | 'eq';
+  id: number;
+}
 
-function saveDraft(roomId: number, d: Draft) {
+const draftKey = (t: FormTarget) => (t.kind === 'room' ? `cph.insp-draft-${t.id}` : `cph.insp-draft-eq-${t.id}`);
+
+/** The page's name and the points to check: the rooms' checklist, or the equipment's checklist model. */
+async function loadTarget(t: FormTarget): Promise<{ label: string; back: string; checklist: ChecklistItem[] }> {
+  if (t.kind === 'room') {
+    const [r, checklist] = await Promise.all([insp.room(t.id), insp.checklist()]);
+    return { label: `Chambre ${r.room.room_number}`, back: `room/${t.id}`, checklist };
+  }
+  const [e, checklist] = await Promise.all([insp.equipment(t.id), insp.equipmentChecklist(t.id)]);
+  return { label: e.equipment.name, back: `eq/${t.id}`, checklist };
+}
+
+function saveDraft(key: string, d: Draft) {
   try {
-    localStorage.setItem(draftKey(roomId), JSON.stringify(d));
+    localStorage.setItem(key, JSON.stringify(d));
   } catch {
     // photos too big for local storage: keep the answers at least
     try {
-      localStorage.setItem(draftKey(roomId), JSON.stringify({ ...d, photos: [], rows: d.rows.map((r) => ({ ...r, photos: [] })) }));
+      localStorage.setItem(key, JSON.stringify({ ...d, photos: [], rows: d.rows.map((r) => ({ ...r, photos: [] })) }));
     } catch {
       /* storage full or private mode */
     }
   }
 }
 
-function loadDraft(roomId: number): Draft | null {
+function loadDraft(key: string): Draft | null {
   try {
-    const raw = localStorage.getItem(draftKey(roomId));
+    const raw = localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as Draft) : null;
   } catch {
     return null;
@@ -59,8 +75,9 @@ const fromChecklist = (items: ChecklistItem[]): Row[] =>
 
 const RESULT_ORDER: ItemResult[] = ['ok', 'fixed', 'todo', 'na'];
 
-export default function ReportFormPage({ roomId, notify }: { roomId: number; notify: Notify }) {
-  const [room, setRoom] = useState<{ room_number: string } | null>(null);
+export default function ReportFormPage({ target, notify }: { target: FormTarget; notify: Notify }) {
+  const key = draftKey(target);
+  const [room, setRoom] = useState<{ label: string; back: string } | null>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [description, setDescription] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
@@ -75,10 +92,11 @@ export default function ReportFormPage({ roomId, notify }: { roomId: number; not
   const loaded = useRef(false);
 
   useEffect(() => {
-    Promise.all([insp.room(roomId), insp.checklist()])
-      .then(([r, checklist]) => {
-        setRoom(r.room);
-        const d = loadDraft(roomId);
+    loaded.current = false;
+    loadTarget(target)
+      .then(({ label, back, checklist }) => {
+        setRoom({ label, back });
+        const d = loadDraft(key);
         if (d && d.rows?.length) {
           setRows(d.rows);
           setDescription(d.description ?? '');
@@ -88,12 +106,13 @@ export default function ReportFormPage({ roomId, notify }: { roomId: number; not
         loaded.current = true;
       })
       .catch((e) => setError(e.message));
-  }, [roomId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
 
   // keep the draft on the phone (a call, a locked screen or a lost connection loses nothing)
   useEffect(() => {
-    if (loaded.current && rows) saveDraft(roomId, { rows, description, photos });
-  }, [rows, description, photos, roomId]);
+    if (loaded.current && rows) saveDraft(key, { rows, description, photos });
+  }, [rows, description, photos, key]);
 
   const categories = useMemo(() => {
     const map = new Map<string, Row[]>();
@@ -154,9 +173,10 @@ export default function ReportFormPage({ roomId, notify }: { roomId: number; not
         });
       }
       const general = await send(photos);
-      const { id } = await insp.create({ room_id: roomId, description: description.trim(), photos: general, items });
-      localStorage.removeItem(draftKey(roomId));
-      notify(`Rapport n° ${id} enregistré dans l’historique de la chambre ${room!.room_number}.`, 'success');
+      const where = target.kind === 'room' ? { room_id: target.id } : { equipment_id: target.id };
+      const { id } = await insp.create({ ...where, description: description.trim(), photos: general, items });
+      localStorage.removeItem(key);
+      notify(`Rapport n° ${id} enregistré dans l’historique — ${room!.label}.`, 'success');
       go(`report/${id}`);
     } catch (e: any) {
       notify(e.message, 'error');
@@ -167,8 +187,8 @@ export default function ReportFormPage({ roomId, notify }: { roomId: number; not
   }
 
   async function discardDraft() {
-    localStorage.removeItem(draftKey(roomId));
-    const checklist = await insp.checklist();
+    localStorage.removeItem(key);
+    const { checklist } = await loadTarget(target);
     setRows(fromChecklist(checklist));
     setDescription('');
     setPhotos([]);
@@ -178,8 +198,8 @@ export default function ReportFormPage({ roomId, notify }: { roomId: number; not
   return (
     <div>
       <PageHeader
-        back={() => go(`room/${roomId}`)}
-        title={`Rapport — Chambre ${room.room_number}`}
+        back={() => go(room.back)}
+        title={`Rapport — ${room.label}`}
         subtitle="Touchez un résultat pour chaque point. Un défaut demande une description et, si possible, une photo."
       />
 
@@ -271,7 +291,7 @@ export default function ReportFormPage({ roomId, notify }: { roomId: number; not
 
       {confirm && (
         <Modal
-          title={`Enregistrer le rapport — Chambre ${room.room_number} ?`}
+          title={`Enregistrer le rapport — ${room.label} ?`}
           subtitle="Une fois enregistré, le rapport ne peut plus être modifié : il fait partie de l’historique."
           onClose={() => !busy && setConfirm(false)}
           footer={

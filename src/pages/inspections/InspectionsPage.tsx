@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useToast, ToastHost } from '../../components/Toast';
-import { IconBed, IconAlertTriangle, IconLayoutDashboard, IconSettings } from '../../components/icons';
+import { IconBed, IconAlertTriangle, IconLayoutDashboard, IconSettings, IconWrench } from '../../components/icons';
 import { useInspSettings } from './api';
 import { useInspRoute, go, clearInspRoute } from './nav';
 import RoomsPage from './RoomsPage';
@@ -9,10 +9,13 @@ import ReportFormPage from './ReportFormPage';
 import ReportPage from './ReportPage';
 import IssuesPage from './IssuesPage';
 import FollowUpPage from './FollowUpPage';
-import ChecklistPage from './ChecklistPage';
+import SettingsPage from './SettingsPage';
+import EquipmentListPage from './EquipmentListPage';
+import EquipmentPage from './EquipmentPage';
 
 const TABS = [
   { key: 'rooms', label: 'Chambres', icon: IconBed },
+  { key: 'equipment', label: 'Équipements', icon: IconWrench },
   { key: 'issues', label: 'À réparer', icon: IconAlertTriangle },
   { key: 'suivi', label: 'Suivi', icon: IconLayoutDashboard },
   { key: 'settings', label: 'Réglages', icon: IconSettings },
@@ -39,15 +42,18 @@ export default function InspectionsPage() {
 
   const [section = 'rooms', id, sub] = route;
   let page: JSX.Element;
-  if (section === 'room' && id && sub === 'new') page = <ReportFormPage roomId={Number(id)} notify={show} />;
+  if (section === 'room' && id && sub === 'new') page = <ReportFormPage target={{ kind: 'room', id: Number(id) }} notify={show} />;
+  else if (section === 'eq' && id && sub === 'new') page = <ReportFormPage target={{ kind: 'eq', id: Number(id) }} notify={show} />;
+  else if (section === 'eq' && id) page = <EquipmentPage equipmentId={Number(id)} notify={show} />;
+  else if (section === 'equipment') page = <EquipmentListPage />;
   else if (section === 'room' && id) page = <RoomPage roomId={Number(id)} notify={show} />;
   else if (section === 'report' && id) page = <ReportPage reportId={Number(id)} notify={show} />;
   else if (section === 'issues') page = <IssuesPage notify={show} />;
   else if (section === 'suivi') page = <FollowUpPage />;
-  else if (section === 'settings') page = <ChecklistPage notify={show} />;
+  else if (section === 'settings') page = <SettingsPage tab={id} editId={sub ? Number(sub) : undefined} notify={show} />;
   else page = <RoomsPage />;
 
-  const active = section === 'room' || section === 'report' ? 'rooms' : section;
+  const active = section === 'room' || section === 'report' ? 'rooms' : section === 'eq' ? 'equipment' : section;
 
   return (
     <div className="h-full flex flex-col print-plain">

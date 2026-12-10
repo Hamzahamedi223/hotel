@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Issue } from '../../../shared/inspections';
+import { targetLabel, targetPath } from '../../../shared/inspections';
 import { insp } from './api';
 import { go, type Notify } from './nav';
 import Modal from '../../components/Modal';
@@ -43,8 +44,8 @@ export default function IssueCard({ issue, showRoom, notify, onChange }: { issue
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-1.5 mb-1">
             {showRoom && (
-              <button onClick={() => go(`room/${issue.room_id}`)} className="badge bg-ink text-surface hover:opacity-80">
-                Ch. {issue.room_number}
+              <button onClick={() => go(targetPath(issue))} className="badge bg-ink text-surface hover:opacity-80">
+                {targetLabel(issue, true)}
               </button>
             )}
             <span className="badge-neutral">{issue.category}</span>
@@ -85,7 +86,7 @@ export default function IssueCard({ issue, showRoom, notify, onChange }: { issue
       {resolving && (
         <Modal
           title="Marquer comme réparé"
-          subtitle={`Chambre ${issue.room_number} — ${issue.label}`}
+          subtitle={`${targetLabel(issue)} — ${issue.label}`}
           onClose={() => setResolving(false)}
           footer={
             <div className="flex justify-end gap-2">

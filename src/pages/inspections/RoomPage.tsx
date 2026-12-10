@@ -1,6 +1,7 @@
 import { insp, useInspSettings } from './api';
 import { go, type Notify } from './nav';
 import type { ReportSummary } from '../../../shared/inspections';
+import { targetLabel } from '../../../shared/inspections';
 import IssueCard from './IssueCard';
 import { PageHeader, useLoad, Loading, ErrorBox, roomState, roomPlace, ago, dateTime, plural } from './ui';
 import { IconPlus, IconChevronRight, IconCamera, IconCheckCircle } from '../../components/icons';
@@ -91,7 +92,7 @@ export function ReportRow({ r, showRoom }: { r: ReportSummary; showRoom?: boolea
       <button onClick={() => go(`report/${r.id}`)} className="card w-full text-left p-3.5 hover:shadow-panel transition-shadow flex items-center gap-3">
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 text-sm">
-            {showRoom && <span className="font-bold">Ch. {r.room_number}</span>}
+            {showRoom && <span className="font-bold">{targetLabel(r, true)}</span>}
             <span className="font-semibold">{dateTime(r.created_at)}</span>
             <span className="text-ink-faint">· {r.technician_name}</span>
           </div>
