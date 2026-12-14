@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS users (
 -- WhatsApp alerts (server/whatsapp.ts): the number to message and the technician's métier.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS trade TEXT;
+-- 1 = also gets the new maintenance tickets on WhatsApp, like a technician (e.g. the maintenance chief).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS whatsapp_alerts INTEGER NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,

@@ -82,7 +82,32 @@ export default function UsersPage() {
           <tbody>
             {rows.map((u) => (
               <tr key={u.id}>
-                <td className="font-medium">{u.full_name}</td>
+                <td className="font-medium">
+                  <div className="flex items-center gap-2">
+                    <span>{u.full_name}</span>
+                    {u.role === 'technician' || u.role === 'it' ? null : (
+                      <label
+                        className="inline-flex items-center gap-1 text-xs font-normal text-slate-500 cursor-pointer"
+                        title={u.phone ? 'Reçoit les nouveaux tickets maintenance sur WhatsApp, comme un technicien' : 'Ajoutez d’abord un numéro WhatsApp'}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={!!u.whatsapp_alerts}
+                          disabled={!u.phone}
+                          onChange={async (e) => {
+                            try {
+                              await window.api.users.setWhatsappAlerts(me.id, u.id, e.target.checked);
+                              load();
+                            } catch (err: any) {
+                              show(err.message, 'error');
+                            }
+                          }}
+                        />
+                        WhatsApp
+                      </label>
+                    )}
+                  </div>
+                </td>
                 <td className="font-mono text-xs">{u.username}</td>
                 <td>
                   {ROLES.find((r) => r[0] === u.role)?.[1] ?? u.role}

@@ -11,6 +11,7 @@ interface HotelApi {
     create(actorId: number, input: any): Promise<{ id: number }>;
     update(actorId: number, userId: number, input: { username: string; full_name: string; role: string; phone?: string; trade?: string }): Promise<void>;
     setActive(actorId: number, userId: number, active: boolean): Promise<void>;
+    setWhatsappAlerts(actorId: number, userId: number, on: boolean): Promise<void>;
     resetPassword(actorId: number, userId: number, pw: string): Promise<void>;
   };
   lookups: { all(): Promise<any> };

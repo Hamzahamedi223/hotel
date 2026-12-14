@@ -113,7 +113,13 @@ export function registerHandlers() {
 
   ipcMain.handle('users:list', async (ctx) => {
     await requireRole(ctx.actorId!, 'user.manage'); // phone numbers: admin only
-    return await all('SELECT id, username, full_name, role, active, phone, trade FROM users ORDER BY full_name');
+    return await all('SELECT id, username, full_name, role, active, phone, trade, whatsapp_alerts FROM users ORDER BY full_name');
+  });
+  /** Whether a non-technician (e.g. the maintenance chief) also gets new maintenance tickets on WhatsApp. */
+  ipcMain.handle('users:setWhatsappAlerts', async (_e, actorId: number, userId: number, on: boolean) => {
+    await requireRole(actorId, 'user.manage');
+    await run('UPDATE users SET whatsapp_alerts = ? WHERE id = ?', [on ? 1 : 0, userId]);
+    await audit(actorId, 'user.setWhatsappAlerts', 'user', userId, { on: !!on });
   });
   ipcMain.handle('users:technicians', async () => await all("SELECT id, username, full_name, role FROM users WHERE role IN ('technician','it') AND active = 1 ORDER BY full_name"));
 
