@@ -199,7 +199,7 @@ async function recipientsForNewPanne(p: any): Promise<Recipient[]> {
   if (p.department !== 'maintenance') return base;
   // users the admin ticked in Utilisateurs (e.g. the maintenance chief) get every maintenance ticket too
   const extra = await all<Recipient>(
-    "SELECT id, full_name, phone FROM users WHERE active = 1 AND whatsapp_alerts = 1 AND phone IS NOT NULL AND phone <> ''"
+    "SELECT id, full_name, phone FROM users WHERE active = 1 AND role = 'manager' AND whatsapp_alerts = 1 AND phone IS NOT NULL AND phone <> ''"
   );
   const seen = new Set(base.map((r) => r.id));
   return [...base, ...extra.filter((r) => !seen.has(r.id))];

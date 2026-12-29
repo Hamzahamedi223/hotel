@@ -85,7 +85,7 @@ export default function UsersPage() {
                 <td className="font-medium">
                   <div className="flex items-center gap-2">
                     <span>{u.full_name}</span>
-                    {u.role === 'technician' || u.role === 'it' ? null : (
+                    {u.role !== 'manager' ? null : (
                       <label
                         className="inline-flex items-center gap-1 text-xs font-normal text-slate-500 cursor-pointer"
                         title={u.phone ? 'Reçoit les nouveaux tickets maintenance sur WhatsApp, comme un technicien' : 'Ajoutez d’abord un numéro WhatsApp'}
