@@ -5,7 +5,7 @@ import Modal from '../components/Modal';
 import { useToast, ToastHost } from '../components/Toast';
 import { PanneStatusBadge, PannePriorityBadge } from '../components/badges';
 import { money, dateTime, fileUrl } from '../lib/format';
-import { buildInterventionReportHtml } from '../lib/print';
+import { buildInterventionReportHtml, buildWorkSlipsHtml } from '../lib/print';
 import {
   PANNE_CATEGORY_LABELS,
   PANNE_PRIORITY_LABELS,
@@ -16,6 +16,7 @@ import {
   ROLE_LABELS,
   ROLE_DEPARTMENT,
   ALLOWED_TRANSITIONS,
+  OPEN_PANNE_STATUSES,
   RESPONSE_STATUSES,
   RESPONSE_LABELS,
   PROBLEM_KIND_LABELS,
@@ -77,6 +78,8 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
   const [showAssign, setShowAssign] = useState(false);
   const [showIntervention, setShowIntervention] = useState(false);
   const [showPart, setShowPart] = useState(false);
+  /** "Distribuer" mode: tickets ticked to hand out to a worker; null = off. */
+  const [picked, setPicked] = useState<Set<number> | null>(null);
   const { toast, show } = useToast();
 
   const load = useCallback(async () => {
@@ -148,6 +151,18 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
     await window.api.print.document(buildInterventionReportHtml(detail, settings));
   }
 
+  async function printSlip() {
+    if (detail) await window.api.print.document(buildWorkSlipsHtml([detail], useLookups.getState().settings));
+  }
+
+  function togglePicked(id: number) {
+    setPicked((s) => {
+      const next = new Set(s);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
   async function addPhoto() {
     try {
       const path = await window.api.photos.pick(user.id);
@@ -161,6 +176,11 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
   }
 
   const p = detail?.panne;
+  const isOpen = (r: any) => OPEN_PANNE_STATUSES.includes(r.status);
+  const canHandOut = hasPermission(user.role, 'panne.assign');
+  // from the visible rows: a ticket finished or filtered out meanwhile is no longer handed out
+  const pickable = rows.filter(isOpen);
+  const pickedRows = picked ? pickable.filter((r) => picked.has(r.id)) : [];
 
   return (
     <div className="h-full flex min-h-0">
@@ -168,11 +188,18 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
         <div className="p-3.5 border-b border-line shrink-0">
           <div className="flex items-center justify-between mb-2.5">
             <h1 className="text-sm font-bold">Livre de panne ({rows.length})</h1>
-            {hasPermission(user.role, 'panne.create') && (
-              <button onClick={() => setShowNew(true)} className="btn-primary btn-xs">
-                <IconPlus size={13} /> Nouveau
-              </button>
-            )}
+            <div className="flex gap-1.5">
+              {canHandOut && (
+                <button onClick={() => setPicked(picked ? null : new Set())} className="btn-secondary btn-xs">
+                  {picked ? 'Annuler' : <><IconPrinter size={13} /> Distribuer</>}
+                </button>
+              )}
+              {hasPermission(user.role, 'panne.create') && (
+                <button onClick={() => setShowNew(true)} className="btn-primary btn-xs">
+                  <IconPlus size={13} /> Nouveau
+                </button>
+              )}
+            </div>
           </div>
           <div className="relative mb-2">
             <IconSearch size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint pointer-events-none" />
@@ -195,11 +222,16 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
           {rows.map((r) => (
             <button
               key={r.id}
-              onClick={() => selectPanne(r.id)}
-              className={`w-full text-left rounded-lg px-3 py-2.5 mb-1 transition-colors ${selectedId === r.id ? 'bg-brand-600 text-white' : 'hover:bg-surface-alt'}`}
+              onClick={() => (picked ? togglePicked(r.id) : selectPanne(r.id))}
+              disabled={!!picked && !isOpen(r)}
+              aria-pressed={picked ? picked.has(r.id) : undefined}
+              className={`w-full text-left rounded-lg px-3 py-2.5 mb-1 transition-colors disabled:opacity-40 ${selectedId === r.id ? 'bg-brand-600 text-white' : 'hover:bg-surface-alt'} ${picked?.has(r.id) ? 'ring-2 ring-inset ring-brand-600' : ''}`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] opacity-80">{r.ticket_number}</span>
+                <span className="font-mono text-[11px] opacity-80 flex items-center gap-2">
+                  {picked && <input type="checkbox" readOnly tabIndex={-1} checked={picked.has(r.id)} className="pointer-events-none w-4 h-4" />}
+                  {r.ticket_number}
+                </span>
                 {selectedId === r.id ? (
                   <span className="text-[11px]">{PANNE_STATUS_LABELS[r.status as PanneStatus]}</span>
                 ) : (
@@ -226,6 +258,17 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
             </p>
           )}
         </div>
+        {picked && (
+          <HandOutBar
+            tickets={pickedRows}
+            total={pickable.length}
+            technicians={technicians}
+            onAll={() => setPicked(new Set(pickedRows.length === pickable.length ? [] : pickable.map((r) => r.id)))}
+            onChanged={refreshDetail}
+            onDone={() => setPicked(null)}
+            show={show}
+          />
+        )}
       </div>
 
       <div className={`${selectedId ? 'block' : 'hidden md:block'} flex-1 min-w-0 overflow-y-auto scrollbar-thin p-4 md:p-6`}>
@@ -253,7 +296,10 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
                 </p>
               </div>
               <div className="flex gap-2 shrink-0">
-                <button onClick={print} className="btn-secondary btn-sm"><IconPrinter size={14} /> Imprimer</button>
+                {isOpen(p) && (
+                  <button onClick={printSlip} className="btn-secondary btn-sm"><IconPrinter size={14} /> Bon de travail</button>
+                )}
+                <button onClick={print} className="btn-secondary btn-sm"><IconPrinter size={14} /> Rapport</button>
                 {user.role === 'admin' && p.status === 'cancelled' && (
                   <button onClick={deletePanne} className="btn-danger-soft btn-sm"><IconTrash size={14} /> Supprimer définitivement</button>
                 )}
@@ -270,11 +316,11 @@ export default function PannesPage({ onOpenMenu, onNavigate }: { onOpenMenu: () 
               <Stat label="Créé" value={dateTime(p.created_at)} />
             </div>
 
-            {/* Administration: full status control. Department teams answer from the thread below instead. */}
+            {/* Administration: full status control. The chief and department teams answer from the thread below instead. */}
             {(hasPermission(user.role, 'panne.status') || hasPermission(user.role, 'panne.assign')) && !['closed', 'cancelled'].includes(p.status) && (
               <div className="flex flex-wrap items-center gap-2 mb-6">
-                <span className="text-xs font-semibold text-ink-faint uppercase tracking-wide mr-1">Statut :</span>
-                {ALLOWED_TRANSITIONS[p.status as PanneStatus]
+                {hasPermission(user.role, 'panne.status') && <span className="text-xs font-semibold text-ink-faint uppercase tracking-wide mr-1">Statut :</span>}
+                {hasPermission(user.role, 'panne.status') && ALLOWED_TRANSITIONS[p.status as PanneStatus]
                   ?.filter((next) => next !== 'assigned' && canSetStatus(user.role, p.status, next))
                   .filter((next) => !simple || RESPONSE_STATUSES.includes(next) || ['closed', 'cancelled', 'open'].includes(next))
                   .map((next) => (
@@ -668,7 +714,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 /**
  * The ticket's conversation. Everyone who can see the ticket can write here;
- * department teams (maintenance, IT) also pick their answer here — that is how
+ * the maintenance chief and department teams (maintenance, IT) also pick their answer here — that is how
  * they move a ticket, they have no other status control.
  */
 function ThreadSection({ panne, comments, onSaved, show }: any) {
@@ -829,6 +875,64 @@ function CostsSection({ panne, onSaved, show, userId, canEdit }: any) {
         <button onClick={save} className="btn-primary btn-xs mt-3">Enregistrer les coûts</button>
       )}
     </Section>
+  );
+}
+
+/**
+ * Bottom of the list in "Distribuer" mode: give the ticked tickets to a worker
+ * (who gets them on WhatsApp if they have a number) and/or print their work slips.
+ */
+function HandOutBar({ tickets, total, technicians, onAll, onChanged, onDone, show }: {
+  tickets: any[]; total: number; technicians: any[]; onAll: () => void; onChanged: () => void; onDone: () => void; show: (msg: string, kind?: any) => void;
+}) {
+  const user = useAuthStore((s) => s.user)!;
+  const [worker, setWorker] = useState('');
+  const [busy, setBusy] = useState(false);
+  // only people who can take every ticked ticket
+  const staff = technicians.filter((t) => tickets.every((r) => ROLE_DEPARTMENT[t.role as UserRole] === r.department));
+  const chosen = staff.find((t) => String(t.id) === worker);
+
+  async function handOut(print: boolean) {
+    setBusy(true);
+    let assigned = 0;
+    try {
+      if (chosen) {
+        for (const r of tickets) {
+          if (r.assigned_to !== chosen.id) await window.api.pannes.assign(user.id, r.id, { assigned_to: chosen.id, contractor_id: r.contractor_id });
+          assigned++;
+        }
+      }
+      if (print) {
+        const details = await Promise.all(tickets.map((r) => window.api.pannes.get(r.id)));
+        await window.api.print.document(buildWorkSlipsHtml(details, useLookups.getState().settings));
+      }
+      if (chosen) show(`${assigned} ticket${assigned > 1 ? 's' : ''} → ${chosen.full_name}`, 'success');
+      onDone();
+    } catch (e: any) {
+      show(`${chosen ? `${assigned}/${tickets.length} assignés. ` : ''}${e.message ?? 'Erreur'}`, 'error');
+    } finally {
+      setBusy(false);
+      onChanged();
+    }
+  }
+
+  return (
+    <div className="shrink-0 border-t border-line p-3 space-y-2">
+      <div className="flex items-center justify-between text-sm">
+        <span className="font-semibold">{tickets.length} sélectionné{tickets.length > 1 ? 's' : ''}</span>
+        <button onClick={onAll} disabled={!total} className="btn-ghost btn-xs">{total > 0 && tickets.length === total ? 'Tout décocher' : 'Tout cocher'}</button>
+      </div>
+      <select aria-label="Donner à" className="select !py-2 text-sm" value={chosen ? worker : ''} onChange={(e) => setWorker(e.target.value)}>
+        <option value="">Donner à… (technicien)</option>
+        {staff.map((t) => <option key={t.id} value={t.id}>{t.full_name}</option>)}
+      </select>
+      <div className="flex gap-2">
+        <button disabled={busy || !tickets.length || !chosen} onClick={() => handOut(false)} className="btn-secondary btn-sm flex-1 justify-center">Assigner</button>
+        <button disabled={busy || !tickets.length} onClick={() => handOut(true)} className="btn-primary btn-sm flex-1 justify-center">
+          <IconPrinter size={14} /> {chosen ? 'Assigner et imprimer' : 'Imprimer'}
+        </button>
+      </div>
+    </div>
   );
 }
 

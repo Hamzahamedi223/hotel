@@ -116,19 +116,24 @@ async function photoToDataUrl(file: File): Promise<string> {
   }
 }
 
-function printHtml(html: string) {
+async function printHtml(html: string) {
+  // the previous frame is kept until now: phones build the print preview after print() has returned
+  document.getElementById('print-frame')?.remove();
   const frame = document.createElement('iframe');
+  frame.id = 'print-frame';
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(frame);
   const doc = frame.contentDocument!;
   doc.open();
   doc.write(html);
   doc.close();
-  setTimeout(() => {
-    frame.contentWindow!.focus();
-    frame.contentWindow!.print();
-    setTimeout(() => frame.remove(), 1000);
-  }, 250);
+  // photos must be loaded or they print blank; don't wait forever on a bad connection
+  const images = [...doc.images].filter((i) => !i.complete);
+  const loaded = Promise.all(images.map((i) => new Promise((r) => (i.onload = i.onerror = r))));
+  await Promise.race([loaded, new Promise((r) => setTimeout(r, 8000))]);
+  await new Promise((r) => setTimeout(r, 250));
+  frame.contentWindow!.focus();
+  frame.contentWindow!.print();
 }
 
 function download(filename: string, text: string) {

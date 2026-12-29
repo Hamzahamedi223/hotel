@@ -226,8 +226,10 @@ export async function setPanneStatus(id: number, next: PanneStatus, actorId: num
     const sets = ['status = ?', "updated_at = now_txt()"];
     const params: any[] = [next];
     if (next === 'resolved') {
+      // the chief records the result for the worker: the repair counts for the worker it was assigned to
+      const actor = await get<{ role: string }>('SELECT role FROM users WHERE id = ?', [actorId]);
       sets.push('resolved_at = now_txt()', 'resolved_by = ?');
-      params.push(actorId);
+      params.push(actor?.role === 'manager' && p.assigned_to ? p.assigned_to : actorId);
     }
     if (next === 'closed') {
       sets.push('closed_at = now_txt()');

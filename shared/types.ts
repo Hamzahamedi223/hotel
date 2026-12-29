@@ -297,7 +297,8 @@ export const PERMISSIONS: Record<string, UserRole[]> = {
   'panne.comment': ['admin', 'manager', 'reception', 'housekeeping', 'technician', 'it'],
   /** Any status change (see canSetStatus); department teams are limited to RESPONSE_STATUSES. */
   'panne.status': ['admin'],
-  'panne.respond': ['technician', 'it'],
+  /** The maintenance chief records the result for workers who don't use the app (work slips on paper). */
+  'panne.respond': ['manager', 'technician', 'it'],
   'panne.assign': ['admin', 'manager'],
   /** Diagnosis, interventions, parts, costs. */
   'panne.manage': ['admin', 'technician', 'it'],
@@ -434,7 +435,7 @@ export const ALLOWED_TRANSITIONS: Record<PanneStatus, PanneStatus[]> = {
   cancelled: ['open'],
 };
 
-/** The answers a department team (maintenance, IT) can give on a ticket, with the wording shown on their buttons. */
+/** The answers a department team (maintenance, IT) or the maintenance chief can give on a ticket, with the wording shown on their buttons. */
 export const RESPONSE_STATUSES: PanneStatus[] = ['in_repair', 'resolved', 'waiting_parts', 'need_info', 'escalated'];
 export const RESPONSE_LABELS: Partial<Record<PanneStatus, string>> = {
   in_repair: 'En cours',

@@ -159,7 +159,7 @@ for every user.
 | user | password | role |
 |---|---|---|
 | `admin` | `admin123` | Administrateur — accès complet |
-| `manager` | `manager123` | Responsable maintenance — voit tous les tickets et les assigne |
+| `manager` | `manager123` | Responsable maintenance — voit tous les tickets, les distribue et note le résultat |
 | `reception` | `reception123` | Réception — signalement de pannes |
 | `housekeeping` | `housekeeping123` | Housekeeping — signalement de pannes chambres |
 | `technicien` | `technicien123` | Technicien maintenance — répond aux tickets Maintenance (ne crée pas de tickets) |
@@ -172,7 +172,8 @@ create the IT account from *Utilisateurs* (rôle « Informatique (IT) »).
 
 | | Create | See | Comment | Status |
 |---|---|---|---|---|
-| Admin, Responsable | ✓ | all | ✓ | all, assign, close, cancel |
+| Admin | ✓ | all | ✓ | all, assign, close, cancel |
+| Responsable maintenance | — | all | ✓ | assign, En cours, Réparé, Besoin de pièce, Besoin d'infos, Escalader |
 | Réception, Housekeeping | ✓ | all | ✓ (e.g. answer an info request) | — |
 | Technicien maintenance | — | Maintenance tickets + assigned to them | ✓ | En cours, Réparé, Besoin de pièce, Besoin d'infos, Escalader |
 | Informatique (IT) | — | IT tickets + assigned to them | ✓ | same as maintenance |
@@ -181,6 +182,13 @@ A ticket goes to IT when its category is Wi-Fi / Réseau, Informatique,
 Téléphonie or TV / IPTV, otherwise to Maintenance; the reporter can change it,
 and an admin can transfer it from *Assigner*. All of this is checked by the
 API, not only hidden in the UI.
+
+**Handing tickets to workers who don't use the app**: in *Livre de panne*, the
+chief taps **Distribuer**, ticks tickets, picks a technician, then *Assigner*
+(the technician gets each ticket on WhatsApp if they have a number) or
+*Assigner et imprimer* (paper work slips, two per A4 page, with boxes the
+worker ticks). When the slip comes back, the chief opens the ticket and picks
+the answer. A repair the chief records counts for the assigned technician.
 
 ## History & weekly PDF archive
 

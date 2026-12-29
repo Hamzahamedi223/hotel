@@ -1,9 +1,15 @@
-import { money, dateTime } from './format';
-import { PANNE_CATEGORY_LABELS, PANNE_PRIORITY_LABELS, PANNE_STATUS_LABELS } from '../../shared/types';
+import { money, dateTime, fileUrl } from './format';
+import { PANNE_CATEGORY_LABELS, PANNE_PRIORITY_LABELS, PANNE_STATUS_LABELS, PROBLEM_KIND_LABELS } from '../../shared/types';
 import type { PanneCategory, PannePriority, PanneStatus } from '../../shared/types';
 
-function shell(title: string, body: string): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
+/** Ticket text is typed by anyone, guests included: never put it in the page as HTML. */
+function esc(v: unknown): string {
+  return String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+/** printHtml (lib/api.ts) opens the print dialog. */
+function shell(title: string, body: string, css = ''): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
   <style>
     * { font-family: 'Segoe UI', system-ui, sans-serif; }
     body { margin: 32px; color: #111; font-size: 13px; }
@@ -19,19 +25,69 @@ function shell(title: string, body: string): string {
     .row { display: flex; justify-content: space-between; gap: 40px; }
     .sign { margin-top: 60px; display: flex; justify-content: space-between; }
     .sign div { width: 45%; border-top: 1px solid #333; padding-top: 6px; font-size: 11px; color: #555; }
+    ${css}
   </style></head><body>${body}
-  <script>window.onload = () => setTimeout(() => window.print(), 150);</script>
   </body></html>`;
 }
 
 function header(settings: Record<string, string>): string {
   return `<div class="row">
     <div>
-      <h1>${settings.company_name || 'Caisse Panne Hôtel'}</h1>
-      <div class="muted">${settings.company_address || ''}</div>
-      <div class="muted">${settings.company_phone || ''} ${settings.company_email ? ' · ' + settings.company_email : ''}</div>
+      <h1>${esc(settings.company_name || 'Caisse Panne Hôtel')}</h1>
+      <div class="muted">${esc(settings.company_address)}</div>
+      <div class="muted">${esc(settings.company_phone)} ${settings.company_email ? ' · ' + esc(settings.company_email) : ''}</div>
     </div>
   </div>`;
+}
+
+function placeLabel(p: any): string {
+  return p.room_number ? `Chambre ${p.room_number}${p.room_building_name ? ' — ' + p.room_building_name : ''}` : p.area_name || p.building_name || '—';
+}
+
+const SLIP_CSS = `
+    @page { size: A4 portrait; margin: 10mm; }
+    body { margin: 0; }
+    .slip { box-sizing: border-box; height: 136mm; padding: 4mm 0; overflow: hidden; break-inside: avoid; display: flex; flex-direction: column; }
+    .slip:nth-child(odd) { border-bottom: 1px dashed #888; }
+    .slip:nth-child(even):not(:last-child) { break-after: page; }
+    .slip .place { font-size: 26px; font-weight: 800; line-height: 1.15; }
+    .slip .what { font-size: 16px; font-weight: 700; margin-top: 2mm; }
+    .slip .urgent { border: 2px solid #111; padding: 1px 8px; font-weight: 800; }
+    .slip .main { display: flex; gap: 6mm; margin-top: 2mm; height: 58mm; overflow: hidden; }
+    .slip .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .slip .desc { font-size: 14px; line-height: 19px; white-space: pre-wrap; margin: 2mm 0; max-height: 133px; overflow: hidden; }
+    .slip img { width: 74mm; height: 58mm; object-fit: contain; }
+    .slip .answers { display: flex; gap: 8mm; font-size: 14px; font-weight: 600; margin-top: 3mm; }
+    .slip .box { display: inline-block; width: 4.5mm; height: 4.5mm; border: 1.5px solid #111; vertical-align: -1mm; margin-right: 2mm; }
+    .slip .line { display: flex; align-items: flex-end; gap: 2mm; height: 9mm; }
+    .slip .line i { flex: 1; border-bottom: 1px solid #777; }
+`;
+
+/** "Bons de travail": what the chief hands to a worker, two per A4 page, with room to write the result by hand. */
+export function buildWorkSlipsHtml(details: any[], settings: Record<string, string>): string {
+  const slips = details.map(({ panne: p, photos }) => {
+    const urgent = p.priority === 'critical' || p.priority === 'high';
+    const what = PROBLEM_KIND_LABELS[p.problem_kind] ?? PANNE_CATEGORY_LABELS[p.category as PanneCategory] ?? p.category;
+    const worker = p.assigned_to_name ?? p.contractor_name;
+    return `<section class="slip">
+      <div class="row muted"><span>${esc(settings.company_name || 'Caisse Panne Hôtel')} — Bon de travail</span><span>${esc(p.ticket_number)} · ${dateTime(p.created_at)}</span></div>
+      <div class="row" style="align-items:center; margin-top:2mm"><span class="place">${esc(placeLabel(p))}</span>${urgent ? '<span class="urgent">URGENT</span>' : ''}</div>
+      <div class="main">
+        <div class="text">
+          <div class="what">${esc(what)}</div>
+          <div class="desc">${esc(p.description || p.title)}</div>
+          ${p.equipment_name ? `<div class="muted">Équipement : ${esc(p.equipment_name)}</div>` : ''}
+        </div>
+        ${photos[0] ? `<img src="${esc(fileUrl(photos[0].file_path))}" alt="">` : ''}
+      </div>
+      <div class="line"><strong>Technicien :</strong> ${worker ? `<span>${esc(worker)}</span>` : '<i></i>'}</div>
+      <div class="answers"><span><b class="box"></b>Réparé</span><span><b class="box"></b>Besoin de pièce / matériel</span><span><b class="box"></b>Impossible</span></div>
+      <div class="line">Travail fait / pièce : <i></i></div>
+      <div class="line"><i></i></div>
+      <div class="line">Date et heure : <i></i> Signature : <i></i></div>
+    </section>`;
+  });
+  return shell('Bons de travail', slips.join(''), SLIP_CSS);
 }
 
 export function buildInterventionReportHtml(detail: any, settings: Record<string, string>): string {
@@ -39,13 +95,12 @@ export function buildInterventionReportHtml(detail: any, settings: Record<string
   const interventionRows = detail.interventions
     .map(
       (i: any) =>
-        `<tr><td>${i.technician_name ?? '—'}</td><td>${dateTime(i.started_at)}</td><td>${dateTime(i.finished_at)}</td><td>${i.description ?? ''}</td><td>${i.result ?? ''}</td></tr>`
+        `<tr><td>${esc(i.technician_name ?? '—')}</td><td>${dateTime(i.started_at)}</td><td>${dateTime(i.finished_at)}</td><td>${esc(i.description)}</td><td>${esc(i.result)}</td></tr>`
     )
     .join('');
   const partRows = detail.parts
-    .map((pp: any) => `<tr><td>${pp.label}</td><td class="right">${pp.qty}</td><td class="right">${money(pp.unit_cost)}</td><td class="right">${money(pp.amount)}</td></tr>`)
+    .map((pp: any) => `<tr><td>${esc(pp.label)}</td><td class="right">${pp.qty}</td><td class="right">${money(pp.unit_cost)}</td><td class="right">${money(pp.amount)}</td></tr>`)
     .join('');
-  const location = p.room_number ? `Chambre ${p.room_number}${p.room_building_name ? ' — ' + p.room_building_name : ''}` : p.area_name || p.building_name || '—';
   const body = `
     ${header(settings)}
     <h1 style="margin-top:18px">Rapport d'intervention ${p.ticket_number}</h1>
@@ -53,23 +108,23 @@ export function buildInterventionReportHtml(detail: any, settings: Record<string
     <div class="row" style="margin-top:12px">
       <div>
         <h2>Ticket</h2>
-        <div><strong>${p.title}</strong></div>
+        <div><strong>${esc(p.title)}</strong></div>
         <div class="muted">${PANNE_CATEGORY_LABELS[p.category as PanneCategory] ?? p.category} · ${PANNE_PRIORITY_LABELS[p.priority as PannePriority] ?? p.priority}</div>
-        <div class="muted">${p.description ?? ''}</div>
+        <div class="muted">${esc(p.description)}</div>
       </div>
       <div>
         <h2>Localisation</h2>
-        <div>${location}</div>
-        <div class="muted">${p.equipment_name ?? ''}</div>
+        <div>${esc(placeLabel(p))}</div>
+        <div class="muted">${esc(p.equipment_name)}</div>
       </div>
       <div>
         <h2>Responsable</h2>
-        <div>${p.assigned_to_name ?? p.contractor_name ?? '—'}</div>
+        <div>${esc(p.assigned_to_name ?? p.contractor_name ?? '—')}</div>
       </div>
     </div>
-    ${p.diagnosis ? `<h2>Diagnostic</h2><div>${p.diagnosis}</div>` : ''}
-    ${p.cause ? `<h2>Cause</h2><div>${p.cause}</div>` : ''}
-    ${p.recommended_action ? `<h2>Action recommandée</h2><div>${p.recommended_action}</div>` : ''}
+    ${p.diagnosis ? `<h2>Diagnostic</h2><div>${esc(p.diagnosis)}</div>` : ''}
+    ${p.cause ? `<h2>Cause</h2><div>${esc(p.cause)}</div>` : ''}
+    ${p.recommended_action ? `<h2>Action recommandée</h2><div>${esc(p.recommended_action)}</div>` : ''}
     ${interventionRows ? `<h2>Interventions</h2><table><thead><tr><th>Technicien</th><th>Début</th><th>Fin</th><th>Description</th><th>Résultat</th></tr></thead><tbody>${interventionRows}</tbody></table>` : ''}
     ${partRows ? `<h2>Pièces utilisées</h2><table><thead><tr><th>Désignation</th><th class="right">Qté</th><th class="right">PU</th><th class="right">Montant</th></tr></thead><tbody>${partRows}</tbody></table>` : ''}
     <table class="totals" style="width:40%; margin-left:auto">
@@ -88,9 +143,9 @@ export function buildDailyLogHtml(rows: any[], date: string, settings: Record<st
     .map(
       (r: any) => `<tr>
         <td>${dateTime(r.created_at).split(' ').pop()}</td>
-        <td>${r.room_number ? 'Ch. ' + r.room_number : r.area_name || r.building_name || '—'}</td>
-        <td>${r.title}</td>
-        <td>${r.assigned_to_name ?? r.contractor_name ?? '—'}</td>
+        <td>${esc(r.room_number ? 'Ch. ' + r.room_number : r.area_name || r.building_name || '—')}</td>
+        <td>${esc(r.title)}</td>
+        <td>${esc(r.assigned_to_name ?? r.contractor_name ?? '—')}</td>
         <td>${PANNE_STATUS_LABELS[r.status as PanneStatus] ?? r.status}</td>
       </tr>`
     )
